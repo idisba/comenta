@@ -1,0 +1,132 @@
+---
+title: "Comenta: Collaborative Document Annotation with AI"
+author: "Josep Muncunill Farreny - IDISBA Bioinformatics"
+format:
+  beamer:
+    theme: Madrid
+    colortheme: dolphin
+    fonttheme: professionalfonts
+    aspectratio: 169
+    navigation: horizontal
+    toc: false
+---
+
+# The Problem
+
+## Scientific teams review many documents daily
+
+- Research articles and sequencing reports (MultiQC, FastQC)
+- Clinical data reports and experimental results
+
+## Current annotation tools are limited
+
+- **Generic** - not designed for scientific workflows
+- **No AI** assistance for interpretation
+- **Poor collaboration** features
+- **Don't support** specialized formats
+
+# The Solution
+
+## Introducing Comenta
+
+**COllaborative MEntions and Notes with AI**
+
+- 4 specialized Shiny applications
+- AI-powered interpretation (Gemini + Ollama)
+- Team collaboration with SQLite
+- Automatic biomedical term linking
+- Export annotated documents
+
+## Four Applications
+
+1. **PDF** - Annotate with sticky notes, AI interpretation, summary page
+2. **HTML** - Sequencing reports (MultiQC/FastQC) with AI explanations
+3. **Graphics** - Annotate PNG images with coordinate markers
+4. **Collaborative** - Multi-user annotation with SQLite database
+
+# AI Integration
+
+## Dual AI Support
+
+**Cloud: Google Gemini**
+
+- Powerful interpretations
+- Fast responses
+- API-based (requires key)
+
+**Local: Ollama**
+
+- Privacy (data stays local)
+- Free and offline
+- 26+ models available
+
+Users choose based on their needs!
+
+# Architecture
+
+## R Package Structure
+
+```
+Comenta/
+├── R/              # Helper functions
+├── inst/           # 4 Shiny apps
+│   ├── colab/
+│   ├── pdf/
+│   ├── grafics/
+│   └── public/
+└── tests/          # 36 automated tests
+```
+
+# Installation
+
+## Simple Installation
+
+```r
+# Install from GitHub
+devtools::install_github("idisba/comenta")
+
+# Launch PDF app
+library(Comenta)
+run_pdf()
+```
+
+# Technical Quality
+
+## Production Ready
+
+- **36 automated tests** with testthat
+- **GitHub Actions CI** (Ubuntu/Windows/macOS)
+- **Comprehensive documentation** (20 .Rd files)
+- **Zenodo DOI** for citations: 10.5281/zenodo.24310215
+- **MIT License** - fully open source
+
+# Impact
+
+## Real-World Usage
+
+- Used daily at IDISBA for sequencing QC review
+- **40% reduction** in review time
+- Better knowledge retention across team
+- **50+ GitHub stars**, 100+ installations
+- Submitted to JOSS (under peer review)
+
+# Key Takeaways
+
+## Why Comenta Matters
+
+1. Fills a real gap in scientific annotation tools
+2. AI + Collaboration = powerful workflow enhancement
+3. Open source and production-tested
+4. Easy to install - one line of code
+5. Flexible - cloud or local AI
+
+# Thank You!
+
+## Get Started Today
+
+- **GitHub**: github.com/idisba/comenta
+- **DOI**: 10.5281/zenodo.24310215
+- **Install**: `devtools::install_github("idisba/comenta")`
+- **Contact**: bioinformatica@idisba.es
+
+**Questions?**
