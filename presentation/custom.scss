@@ -1,0 +1,95 @@
+/*-- scss:defaults --*/
+$body-bg: #ffffff;
+$body-color: #333333;
+$link-color: #667eea;
+$code-color: #764ba2;
+
+/*-- scss:rules --*/
+.reveal {
+  font-size: 32px;
+}
+
+.reveal h1 {
+  color: #667eea;
+  font-weight: 700;
+  text-transform: none;
+}
+
+.reveal h2 {
+  color: #764ba2;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.reveal h3 {
+  color: #667eea;
+  font-weight: 500;
+}
+
+.reveal .callout {
+  border-left: 5px solid #667eea;
+  border-radius: 8px;
+}
+
+.reveal .callout-important {
+  border-left-color: #764ba2;
+}
+
+.reveal .callout-tip {
+  border-left-color: #48c774;
+}
+
+.reveal code {
+  background-color: #f5f5f5;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #764ba2;
+}
+
+.reveal pre code {
+  background-color: #2b2b2b;
+  color: #f8f8f2;
+  padding: 15px;
+  border-radius: 8px;
+  font-size: 0.7em;
+  line-height: 1.4;
+}
+
+.reveal table {
+  font-size: 0.8em;
+}
+
+.reveal table th {
+  background-color: #667eea;
+  color: white;
+}
+
+.reveal table tr:nth-child(even) {
+  background-color: #f5f5f5;
+}
+
+.reveal .footer {
+  font-size: 0.6em;
+  color: #999;
+}
+
+/* Custom fragment animation */
+.reveal .fragment.highlight-current-blue {
+  opacity: 1;
+  visibility: inherit;
+}
+
+.reveal .fragment.highlight-current-blue.current-fragment {
+  color: #667eea;
+  font-weight: bold;
+}
+
+/* Adjust code block line numbers */
+.reveal pre code.sourceCode {
+  padding-left: 40px;
+}
+
+/* Better spacing for incremental lists */
+.reveal .incremental li {
+  margin-bottom: 0.5em;
+}
