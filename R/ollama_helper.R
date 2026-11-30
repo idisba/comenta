@@ -100,7 +100,7 @@ resumir_text_ollama <- function(text, model = "qwen2.5:7b", max_paraules = 200, 
     stream = FALSE,
     options = list(
       temperature = 0.3,
-      num_predict = as.integer(max_paraules * 2)
+      num_predict = tokens_per_paraules(max_paraules)
     )
   )
 
@@ -136,7 +136,7 @@ resumir_text_ollama <- function(text, model = "qwen2.5:7b", max_paraules = 200, 
 
   text_resum <- trimws(result$response)
 
-  return(text_resum)
+  return(limitar_paraules(text_resum, max_paraules))
 }
 
 #' Interpretar resultats científics amb Ollama
@@ -146,7 +146,7 @@ resumir_text_ollama <- function(text, model = "qwen2.5:7b", max_paraules = 200, 
 #' @param tipus Tipus de dades ("taula", "grafic", "resultats", "general")
 #' @param idioma Idioma de la interpretació
 #' @return Interpretació detallada
-interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "general", idioma = "catala") {
+interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "general", idioma = "catala", max_paraules = 200) {
 
   if (!ollama_disponible()) {
     stop("Ollama no està disponible")
@@ -176,7 +176,7 @@ interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "ge
     "Ets un expert bioinformàtic. ", prompt_base, "\n\n",
     "IMPORTANT: Respon en ", idioma_text, ".\n",
     "Usa emojis: ✅ (positiu), ⚠️ (atenció), 📊 (dades), 🔬 (científic), 💡 (recomanació).\n",
-    "Màxim 200 paraules, concís i precís.\n\n",
+    "Màxim ", max_paraules, " paraules, concís i precís.\n\n",
     "DADES:\n", text, "\n\n",
     "INTERPRETACIÓ:"
   )
@@ -189,7 +189,7 @@ interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "ge
     stream = FALSE,
     options = list(
       temperature = 0.4,
-      num_predict = 400
+      num_predict = tokens_per_paraules(max_paraules)
     )
   )
 
@@ -210,7 +210,7 @@ interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "ge
     simplifyVector = FALSE
   )
 
-  return(trimws(result$response))
+  return(limitar_paraules(trimws(result$response), max_paraules))
 }
 
 #' Analitzar dades amb Ollama
@@ -220,7 +220,7 @@ interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "ge
 #' @param context Context addicional
 #' @param idioma Idioma
 #' @return Anàlisi detallada
-analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idioma = "catala") {
+analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idioma = "catala", max_paraules = 300) {
 
   if (!ollama_disponible()) {
     stop("Ollama no està disponible")
@@ -246,7 +246,7 @@ analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idi
     "3. 📈 Comparacions\n",
     "4. 🔬 Interpretació biològica\n",
     "5. ⚠️ Possibles problemes\n\n",
-    "Respon en ", idioma_text, ". Màxim 300 paraules.\n",
+    "Respon en ", idioma_text, ". Màxim ", max_paraules, " paraules.\n",
     context_text, "\n\n",
     "DADES:\n", text, "\n\n",
     "ANÀLISI:"
@@ -260,7 +260,7 @@ analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idi
     stream = FALSE,
     options = list(
       temperature = 0.3,
-      num_predict = 550
+      num_predict = tokens_per_paraules(max_paraules)
     )
   )
 
@@ -281,7 +281,7 @@ analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idi
     simplifyVector = FALSE
   )
 
-  return(trimws(result$response))
+  return(limitar_paraules(trimws(result$response), max_paraules))
 }
 
 #' Obtenir recomanacions pràctiques amb Ollama
@@ -290,7 +290,7 @@ analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idi
 #' @param model Model d'Ollama
 #' @param idioma Idioma
 #' @return Recomanacions
-recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala") {
+recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala", max_paraules = 250) {
 
   if (!ollama_disponible()) {
     stop("Ollama no està disponible")
@@ -313,7 +313,7 @@ recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala") 
     "2. ⚠️ Aspectes a verificar\n",
     "3. 🔬 Anàlisis addicionals suggerides\n",
     "4. 📋 Consideracions pràctiques\n\n",
-    "Respon en ", idioma_text, ". Sigues concret i accionable. Màxim 250 paraules.\n\n",
+    "Respon en ", idioma_text, ". Sigues concret i accionable. Màxim ", max_paraules, " paraules.\n\n",
     "RESULTATS:\n", text, "\n\n",
     "RECOMANACIONS:"
   )
@@ -326,7 +326,7 @@ recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala") 
     stream = FALSE,
     options = list(
       temperature = 0.5,
-      num_predict = 500
+      num_predict = tokens_per_paraules(max_paraules)
     )
   )
 
@@ -347,7 +347,7 @@ recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala") 
     simplifyVector = FALSE
   )
 
-  return(trimws(result$response))
+  return(limitar_paraules(trimws(result$response), max_paraules))
 }
 
 #' Obtenir informació d'Ollama

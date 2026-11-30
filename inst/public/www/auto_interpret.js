@@ -849,6 +849,14 @@ function crearToolbar(tipus, elementId, taulaAssociada, tag) {
       }));
     }
 
+    toolbar.appendChild(crearBotoToolbar('✍️', 'Instrucció lliure', () => {
+      executarAccio(elementId, tipus, 'lliure', null);
+    }));
+
+    toolbar.appendChild(crearBotoToolbar('🌐', 'Traduir', () => {
+      executarAccio(elementId, tipus, 'traduir', null);
+    }));
+
     toolbar.appendChild(crearBotoToolbar('💬', 'Comentar', () => {
       comentarElement(elementId);
     }));
@@ -867,6 +875,14 @@ function crearToolbar(tipus, elementId, taulaAssociada, tag) {
       recomanarElement(elementId, tipus, null);
     }));
 
+    toolbar.appendChild(crearBotoToolbar('✍️', 'Instrucció lliure', () => {
+      executarAccio(elementId, tipus, 'lliure', null);
+    }));
+
+    toolbar.appendChild(crearBotoToolbar('🌐', 'Traduir', () => {
+      executarAccio(elementId, tipus, 'traduir', null);
+    }));
+
     toolbar.appendChild(crearBotoToolbar('💬', 'Comentar', () => {
       comentarElement(elementId);
     }));
@@ -879,6 +895,10 @@ function crearToolbar(tipus, elementId, taulaAssociada, tag) {
 
     toolbar.appendChild(crearBotoToolbar('📊', 'Analitzar', () => {
       analitzarElement(elementId, tipus, taulaAssociada);
+    }));
+
+    toolbar.appendChild(crearBotoToolbar('✍️', 'Instrucció lliure', () => {
+      executarAccio(elementId, tipus, 'lliure', taulaAssociada);
     }));
 
     toolbar.appendChild(crearBotoToolbar('💬', 'Comentar', () => {
@@ -1062,8 +1082,42 @@ function comentarElement(elementId) {
   console.log('✅ Clic simulat a l\'element:', elementId);
 }
 
+// Etiquetes de cada acció (botons i títols)
+const ETIQUETES_ACCIO = {
+  interpretar: { icona: '🔍', titol: 'Interpretació', verb: 'interpretar-lo' },
+  analitzar:   { icona: '📊', titol: 'Anàlisi', verb: 'analitzar-lo' },
+  recomanar:   { icona: '💡', titol: 'Recomanacions', verb: 'generar recomanacions' },
+  resumir:     { icona: '📝', titol: 'Resum', verb: 'resumir-lo' },
+  lliure:      { icona: '✍️', titol: 'Resposta', verb: 'aplicar la teva instrucció' },
+  traduir:     { icona: '🌐', titol: 'Traducció', verb: 'traduir-lo' }
+};
+function etiquetaAccio(accio) {
+  return ETIQUETES_ACCIO[accio] || { icona: '🤖', titol: 'Resultat', verb: 'processar-lo' };
+}
+
+// Instrucció lliure: camp de la barra lateral (si és buit, es demana i s'hi desa)
+function llegirInstruccio() {
+  let camp = document.getElementById('ia_instruccio_pub');
+  return camp ? camp.value.trim() : '';
+}
+function assegurarInstruccio() {
+  let instruccio = llegirInstruccio();
+  if (instruccio) return instruccio;
+  instruccio = (prompt('✍️ Què vols que faci la IA amb aquest element?') || '').trim();
+  if (!instruccio) return null;
+  let camp = document.getElementById('ia_instruccio_pub');
+  if (camp) {
+    camp.value = instruccio;
+    $(camp).trigger('change');
+  }
+  return instruccio;
+}
+
 function executarAccio(elementId, tipus, accio, taulaAssociada) {
   let dades, tipusDades;
+
+  // Instrucció lliure: cal tenir-la abans d'extreure dades
+  if (accio === 'lliure' && !assegurarInstruccio()) return;
 
   if (tipus === 'taula') {
     dades = extreureDadesTaula(elementId);
@@ -1111,6 +1165,7 @@ function executarAccio(elementId, tipus, accio, taulaAssociada) {
     tipus_dades: tipusDades,
     dades: dades,
     accio: accio,
+    instruccio: llegirInstruccio(),
     timestamp: Date.now()
   });
 
@@ -1146,7 +1201,7 @@ function obrirModalDescripcio(graficId, accio) {
     z-index: 10000;
   `;
 
-  let titolAccio = accio === 'interpretar' ? 'interpretar-lo' : accio === 'analitzar' ? 'analitzar-lo' : 'generar recomanacions';
+  let titolAccio = etiquetaAccio(accio).verb;
 
   modal.innerHTML = `
     <h3 style="margin-top: 0; color: #667eea;">
@@ -1202,7 +1257,7 @@ EGFR: Control=1.0, Tractament=1.1"></textarea>
         cursor: pointer;
         font-weight: 600;
       ">
-        ${accio === 'interpretar' ? '🔍 Interpretar' : accio === 'analitzar' ? '📊 Analitzar' : '💡 Recomanar'}
+        ${etiquetaAccio(accio).icona} ${etiquetaAccio(accio).titol}
       </button>
     </div>
   `;
@@ -1257,6 +1312,7 @@ function enviarDescripcioGrafic(graficId, accio) {
     tipus_dades: 'grafic',  // Marcar com descripció manual
     dades: descripcio,
     accio: accio,
+    instruccio: llegirInstruccio(),
     timestamp: Date.now()
   });
 
@@ -1366,29 +1422,9 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
     pointer-events: auto;
   `;
 
-  // Determinar icona i títol segons l'acció
-  let iconaAccio, titolAccio;
-  switch(accio) {
-    case 'interpretar':
-      iconaAccio = '🔍';
-      titolAccio = 'Interpretació';
-      break;
-    case 'analitzar':
-      iconaAccio = '📊';
-      titolAccio = 'Anàlisi';
-      break;
-    case 'recomanar':
-      iconaAccio = '💡';
-      titolAccio = 'Recomanacions';
-      break;
-    case 'resumir':
-      iconaAccio = '📝';
-      titolAccio = 'Resum';
-      break;
-    default:
-      iconaAccio = '🤖';
-      titolAccio = 'Resultat';
-  }
+  // Icona i títol segons l'acció
+  let iconaAccio = etiquetaAccio(accio).icona;
+  let titolAccio = etiquetaAccio(accio).titol;
 
   // Escapar resultat per HTML
   let resultatEscapat = resultat.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1396,7 +1432,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
   modal.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 2px solid #e5e7eb;">
       <h3 style="margin: 0; color: #667eea; font-size: 20px; font-weight: 700;">
-        ${iconaAccio} ${titolAccio} automàtica
+        ${iconaAccio} ${titolAccio} IA
       </h3>
       <button onclick="this.parentElement.parentElement.remove()" style="
         background: none;

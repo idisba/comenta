@@ -7,7 +7,7 @@ library(jsonlite)
 
 # Configuració
 GEMINI_API_KEY <- Sys.getenv("GEMINI_API_KEY")
-GEMINI_MODEL <- "gemini-1.5-flash-latest"  # Model gratuït i ràpid
+GEMINI_MODEL <- "gemini-flash-latest"  # Àlies al Flash vigent (no es retira)
 GEMINI_ENDPOINT <- "https://generativelanguage.googleapis.com/v1beta"
 
 #' Verificar si Gemini està configurat
@@ -66,7 +66,7 @@ resumir_text_gemini <- function(text, max_paraules = 200, idioma = "catala") {
     ),
     generationConfig = list(
       temperature = 0.3,  # Més determinístic
-      maxOutputTokens = as.integer(max_paraules * 2),  # Marge
+      maxOutputTokens = tokens_per_paraules(max_paraules),
       topP = 0.8,
       topK = 10
     )
@@ -104,7 +104,7 @@ resumir_text_gemini <- function(text, max_paraules = 200, idioma = "catala") {
 
   text_resum <- result$candidates[[1]]$content$parts[[1]]$text
 
-  return(text_resum)
+  return(limitar_paraules(text_resum, max_paraules))
 }
 
 #' Extreure conceptes clau d'un text
@@ -220,7 +220,7 @@ traduir_gemini <- function(text, idioma_desti = "angles") {
 #' @param tipus Tipus de dades ("taula", "grafic", "resultats", "general")
 #' @param idioma Idioma de la interpretació
 #' @return Interpretació detallada
-interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "catala") {
+interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "catala", max_paraules = 200) {
 
   if (!gemini_disponible()) {
     stop("Gemini API key no configurada")
@@ -252,7 +252,7 @@ interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "cata
     "IMPORTANT:\n",
     "- Respon en ", idioma_text, "\n",
     "- Usa emojis per claritat: ✅ (positiu), ⚠️ (atenció), 📊 (dades), 🔬 (científic), 💡 (recomanació)\n",
-    "- Sigues concís però precís (màx 200 paraules)\n",
+    "- Sigues concís però precís (màx ", max_paraules, " paraules)\n",
     "- Centra't en allò científicament rellevant\n\n",
     "DADES A INTERPRETAR:\n", text, "\n\n",
     "INTERPRETACIÓ:"
@@ -269,7 +269,7 @@ interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "cata
     ),
     generationConfig = list(
       temperature = 0.4,
-      maxOutputTokens = 500,
+      maxOutputTokens = tokens_per_paraules(max_paraules),
       topP = 0.9
     )
   )
@@ -290,7 +290,7 @@ interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "cata
     httr::content(response, "text", encoding = "UTF-8")
   )
 
-  return(result$candidates[[1]]$content$parts[[1]]$text)
+  return(limitar_paraules(result$candidates[[1]]$content$parts[[1]]$text, max_paraules))
 }
 
 #' Analitzar dades amb Gemini (anàlisi més profunda)
@@ -299,7 +299,7 @@ interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "cata
 #' @param context Context addicional (opcional)
 #' @param idioma Idioma de l'anàlisi
 #' @return Anàlisi detallada
-analitzar_dades_gemini <- function(text, context = "", idioma = "catala") {
+analitzar_dades_gemini <- function(text, context = "", idioma = "catala", max_paraules = 300) {
 
   if (!gemini_disponible()) {
     stop("Gemini API key no configurada")
@@ -329,7 +329,7 @@ analitzar_dades_gemini <- function(text, context = "", idioma = "catala") {
     "IMPORTANT:\n",
     "- Respon en ", idioma_text, "\n",
     "- Sigues sistemàtic i estructurat\n",
-    "- Màxim 300 paraules\n",
+    "- Màxim ", max_paraules, " paraules\n",
     "- Inclou valors específics quan sigui rellevant\n",
     context_text, "\n\n",
     "DADES A ANALITZAR:\n", text, "\n\n",
@@ -347,7 +347,7 @@ analitzar_dades_gemini <- function(text, context = "", idioma = "catala") {
     ),
     generationConfig = list(
       temperature = 0.3,
-      maxOutputTokens = 700,
+      maxOutputTokens = tokens_per_paraules(max_paraules),
       topP = 0.85
     )
   )
@@ -368,7 +368,7 @@ analitzar_dades_gemini <- function(text, context = "", idioma = "catala") {
     httr::content(response, "text", encoding = "UTF-8")
   )
 
-  return(result$candidates[[1]]$content$parts[[1]]$text)
+  return(limitar_paraules(result$candidates[[1]]$content$parts[[1]]$text, max_paraules))
 }
 
 #' Obtenir recomanacions pràctiques amb Gemini
@@ -376,7 +376,7 @@ analitzar_dades_gemini <- function(text, context = "", idioma = "catala") {
 #' @param text Resultats o situació a analitzar
 #' @param idioma Idioma de les recomanacions
 #' @return Recomanacions pràctiques
-recomanacions_gemini <- function(text, idioma = "catala") {
+recomanacions_gemini <- function(text, idioma = "catala", max_paraules = 250) {
 
   if (!gemini_disponible()) {
     stop("Gemini API key no configurada")
@@ -404,7 +404,7 @@ recomanacions_gemini <- function(text, idioma = "catala") {
     "- Respon en ", idioma_text, "\n",
     "- Sigues concret i accionable (no genèric)\n",
     "- Prioritza per importància\n",
-    "- Màxim 250 paraules\n",
+    "- Màxim ", max_paraules, " paraules\n",
     "- Si detectes problemes crítics, marca'ls amb ⚠️ o ❌\n\n",
     "RESULTATS/SITUACIÓ:\n", text, "\n\n",
     "RECOMANACIONS:"
@@ -421,7 +421,7 @@ recomanacions_gemini <- function(text, idioma = "catala") {
     ),
     generationConfig = list(
       temperature = 0.5,
-      maxOutputTokens = 600,
+      maxOutputTokens = tokens_per_paraules(max_paraules),
       topP = 0.9
     )
   )
@@ -442,7 +442,7 @@ recomanacions_gemini <- function(text, idioma = "catala") {
     httr::content(response, "text", encoding = "UTF-8")
   )
 
-  return(result$candidates[[1]]$content$parts[[1]]$text)
+  return(limitar_paraules(result$candidates[[1]]$content$parts[[1]]$text, max_paraules))
 }
 
 #' Obtenir informació d'ús de Gemini

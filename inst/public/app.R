@@ -156,30 +156,36 @@ JS_VISOR_LIVE <- "
     }
 
     function indexarElements() {
-        // Indexar elements: paràgrafs, títols, taules, gràfics i widgets de datatables (R DT)
-        document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, table, .plotly-graph-div, figure, .datatables.html-widget').forEach(function(el, idx) {
-            // FIX DATATABLES: No indexar taules dins de widgets datatables (es generen dinàmicament)
-            if (el.tagName === 'TABLE') {
-                // Si està dins d'un widget de datatables, saltar-la (ja indexem el widget)
-                if (el.closest('.datatables.html-widget')) {
-                    console.log('⏭️ Saltant taula dins de widget datatables');
-                    return;
-                }
-                // Si està dins d'un div de scroll de DataTables, saltar-la
-                const parent = el.parentElement;
-                if (parent && (
-                    parent.classList.contains('dataTables_scrollHead') ||
-                    parent.classList.contains('dataTables_scrollBody') ||
-                    parent.classList.contains('dataTables_scrollFoot') ||
-                    parent.classList.contains('dataTables_wrapper')
-                )) {
-                    console.log('⏭️ Saltant taula clonada de DataTables');
-                    return;
-                }
-            }
-            el.setAttribute('data-element-idx', idx);
+        // Indexar: paràgrafs, títols, taules, gràfics i widgets DT (R)
+        // Excloure tot el que viu DINS d'un widget DT (es genera dinàmicament i
+        // desplaçaria els índexs). El comptador només avança amb elements vàlids.
+        let comptador = 0;
+        document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, table, .plotly-graph-div, figure, .datatables.html-widget').forEach(function(el) {
+            const dinsWidget = el.parentElement && el.parentElement.closest('.datatables.html-widget, .dataTables_wrapper');
+            if (dinsWidget) return;
+            el.setAttribute('data-element-idx', comptador++);
         });
-        console.log('✅ Elements indexats (incl. widgets datatables)');
+        console.log('✅ Elements indexats:', comptador);
+    }
+
+    // Troba o crea el contenidor de notes d'un element.
+    // Taules i widgets DT: germà immediat (data-for-idx). Resta: fill directe.
+    function obtenirContenidor(element, idx) {
+        const esTaulaOWidget = element.tagName === 'TABLE' || element.classList.contains('datatables');
+        let contenidor = esTaulaOWidget
+            ? element.parentNode.querySelector('.contenidor-notes[data-for-idx=\"' + idx + '\"]')
+            : element.querySelector(':scope > .contenidor-notes');
+        if (!contenidor) {
+            contenidor = document.createElement('div');
+            contenidor.classList.add('contenidor-notes');
+            if (esTaulaOWidget) {
+                contenidor.setAttribute('data-for-idx', idx);
+                element.parentNode.insertBefore(contenidor, element.nextSibling);
+            } else {
+                element.appendChild(contenidor);
+            }
+        }
+        return contenidor;
     }
 
     function carregarNotes() {
@@ -274,14 +280,7 @@ JS_VISOR_LIVE <- "
                 // Usar el widget com a element
                 let element = datatableWidget;
 
-                // Crear contenidor després del widget
-                let contenidor = element.parentNode.querySelector('.contenidor-notes[data-for-idx=\"' + idx + '\"]');
-                if (!contenidor) {
-                    contenidor = document.createElement('div');
-                    contenidor.classList.add('contenidor-notes');
-                    contenidor.setAttribute('data-for-idx', idx);
-                    element.parentNode.insertBefore(contenidor, element.nextSibling);
-                }
+                const contenidor = obtenirContenidor(element, idx);
 
                 if (contenidor.querySelector('.textarea-simple')) return;
 
@@ -303,7 +302,8 @@ JS_VISOR_LIVE <- "
 
                     if (text === '') {
                         console.warn('⚠️ Text buit');
-                        contenidor.removeChild(editorDiv);
+                        editorDiv.remove();
+                        if (contenidor.children.length === 0) contenidor.remove();
                         return;
                     }
 
@@ -331,7 +331,8 @@ JS_VISOR_LIVE <- "
                 });
 
                 btnCancelar.addEventListener('click', function() {
-                    contenidor.removeChild(editorDiv);
+                    editorDiv.remove();
+                    if (contenidor.children.length === 0) contenidor.remove();
                 });
 
                 return; // Sortir aquí, ja hem gestionat el clic
@@ -354,18 +355,7 @@ JS_VISOR_LIVE <- "
             return;
         }
 
-        // Crear contenidor (per taules, posar-lo després)
-        let contenidor = element.querySelector('.contenidor-notes');
-        if (!contenidor) {
-            contenidor = document.createElement('div');
-            contenidor.classList.add('contenidor-notes');
-            if (element.tagName === 'TABLE') {
-                // Per taules, posar el contenidor després de la taula
-                element.parentNode.insertBefore(contenidor, element.nextSibling);
-            } else {
-                element.appendChild(contenidor);
-            }
-        }
+        const contenidor = obtenirContenidor(element, idx);
 
         if (contenidor.querySelector('.textarea-simple')) return;
 
@@ -428,36 +418,10 @@ JS_VISOR_LIVE <- "
 
         console.log('✅ Dibuixant nota:', element.tagName || element.className, 'idx:', elementIdx);
 
-        // Crear/buscar contenidor (per taules i widgets datatables, posar-lo després)
-        let contenidor = element.querySelector('.contenidor-notes');
-        const esTaulaOWidget = element.tagName === 'TABLE' || element.classList.contains('datatables');
+        // Evitar duplicats (carregarNotes es pot executar més d'un cop)
+        if (id && document.querySelector('.nota-flotant-hyp[data-id=\"' + id + '\"]')) return;
 
-        if (!contenidor) {
-            // Buscar contenidor amb data-for-idx (per widgets datatables)
-            let nextSibling = element.nextSibling;
-            while (nextSibling) {
-                if (nextSibling.classList && nextSibling.classList.contains('contenidor-notes')) {
-                    const forIdx = nextSibling.getAttribute('data-for-idx');
-                    if (forIdx && parseInt(forIdx) === elementIdx) {
-                        contenidor = nextSibling;
-                        break;
-                    }
-                }
-                nextSibling = nextSibling.nextSibling;
-            }
-
-            // Si no s'ha trobat, crear-ne un de nou
-            if (!contenidor) {
-                contenidor = document.createElement('div');
-                contenidor.classList.add('contenidor-notes');
-                if (esTaulaOWidget) {
-                    contenidor.setAttribute('data-for-idx', elementIdx);
-                    element.parentNode.insertBefore(contenidor, element.nextSibling);
-                } else {
-                    element.appendChild(contenidor);
-                }
-            }
-        }
+        const contenidor = obtenirContenidor(element, elementIdx);
 
         const nota = document.createElement('div');
         nota.classList.add('nota-flotant-hyp');
@@ -586,9 +550,12 @@ JS_EXPORTACIO_ESTATIC <- "
     });
 
     function inicialitzar() {
-        // INDEXACIÓ IDÈNTICA a l'app: taules senceres, NO cel·les
-        document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, table, .plotly-graph-div, figure').forEach(function(el, idx) {
-            el.setAttribute('data-element-idx', idx);
+        // INDEXACIÓ IDÈNTICA a l'app (mateix selector i mateixes exclusions)
+        let comptador = 0;
+        document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, table, .plotly-graph-div, figure, .datatables.html-widget').forEach(function(el) {
+            const dinsWidget = el.parentElement && el.parentElement.closest('.datatables.html-widget, .dataTables_wrapper');
+            if (dinsWidget) return;
+            el.setAttribute('data-element-idx', comptador++);
         });
 
         const notes = TEXT_JSON_NOTES;
@@ -598,20 +565,18 @@ JS_EXPORTACIO_ESTATIC <- "
                     const element = document.querySelector('[data-element-idx=\"' + n.element_idx + '\"]');
                     if (!element) return;
 
-                    let contenidor = element.querySelector('.contenidor-notes');
+                    const esTaulaOWidget = element.tagName === 'TABLE' || element.classList.contains('datatables');
+                    let contenidor = esTaulaOWidget
+                        ? element.parentNode.querySelector('.contenidor-notes[data-for-idx=\"' + n.element_idx + '\"]')
+                        : element.querySelector(':scope > .contenidor-notes');
                     if (!contenidor) {
-                        // Buscar contenidor després (per taules)
-                        let nextSibling = element.nextSibling;
-                        if (nextSibling && nextSibling.classList && nextSibling.classList.contains('contenidor-notes')) {
-                            contenidor = nextSibling;
+                        contenidor = document.createElement('div');
+                        contenidor.classList.add('contenidor-notes');
+                        if (esTaulaOWidget) {
+                            contenidor.setAttribute('data-for-idx', n.element_idx);
+                            element.parentNode.insertBefore(contenidor, element.nextSibling);
                         } else {
-                            contenidor = document.createElement('div');
-                            contenidor.classList.add('contenidor-notes');
-                            if (element.tagName === 'TABLE') {
-                                element.parentNode.insertBefore(contenidor, element.nextSibling);
-                            } else {
-                                element.appendChild(contenidor);
-                            }
+                            element.appendChild(contenidor);
                         }
                     }
 
@@ -703,6 +668,11 @@ ui <- dashboardPage(
           ),
           conditionalPanel(
             condition = "input.ia_model_pub == 'gemini'",
+            # Models gratuïts; "Automàtic" prova'ls per ordre si un està saturat
+            selectInput("gemini_model_pub", "Model Gemini:",
+                       choices = c(list("Automàtic (recomanat)" = "auto"), GEMINI_MODELS_GRATUITS),
+                       selected = "auto",
+                       selectize = FALSE),
             textInput("gemini_api_key_pub", "API Key:",
                      placeholder = "AIzaSy...",
                      value = ""),
@@ -710,29 +680,56 @@ ui <- dashboardPage(
                   style = "color: white; font-size: 9px; text-decoration: underline;",
                   "Obtenir API key gratuïta")
           ),
-          selectInput("ia_idioma_pub", "Idioma resum:",
+          selectInput("ia_idioma_pub", "Idioma resposta / traducció:",
                      choices = c("Català" = "catala", "Español" = "espanyol", "English" = "angles"),
                      selected = "catala",
                      selectize = FALSE),
+          numericInput( 
+            "ia_max_paraules",
+            "Màx. paraules resposta:", 
+            value = 200, 
+            min = 1, 
+            max = 1000),
           uiOutput("ia_status_text_pub")
         ),
-        textAreaInput("text_resumir_pub", "Text a analitzar:",
-                     placeholder = "Enganxa text/dades d'informe aquí...",
+        # Avís de privacitat segons el model
+        conditionalPanel(
+          condition = "input.ia_model_pub == 'gemini'",
+          tags$div(
+            style = "color: #ffc107; font-size: 9px; margin-bottom: 6px;",
+            "⚠️ Gemini envia les dades a Google. No hi enganxis dades clíniques identificables; per a dades sensibles fes servir Ollama (local)."
+          )
+        ),
+        textAreaInput("text_resumir_pub", "Text a analitzar (opcional):",
+                     placeholder = "Enganxa text/dades d'informe, o escriu una pregunta...",
                      rows = 3),
+        textAreaInput("ia_instruccio_pub", "Instrucció per a la IA:",
+                     placeholder = "Ex.: Quins gens surten sobreexpressats i què impliquen?",
+                     rows = 3),
+        # Plantilles: només omplen el camp d'instrucció (editable)
+        tags$div(style = "display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px;",
+                 box(
+                   background = "info", 
+                   width = 12, 
+                   title = "Prompts predefinits",
+                   div(
+                     style = "display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;",
+                     actionLink("plantilla_consulta", "💬 Consulta", style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_resumir", "📝 Resumir", style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_interpretar", "🔍 Interpretar", style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_analitzar", "📊 Analitzar", style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_recomanar", "💡 Recomanar", style = "color: white; font-size: 11px; white-space: nowrap;")
+                   )
+                 )
+        ),
+        checkboxInput("ia_anotar_pub", "Afegir resultat com a anotació", value = TRUE),
         tags$div(style = "display: flex; gap: 5px; margin-top: 5px;",
-          actionButton("interpretar_ia_pub", "Interpretar",
+          actionButton("executar_ia_pub", "▶ Executar",
                       class = "btn-success btn-sm",
                       style = "width: 100%; font-weight: 600; font-size: 11px;"),
-          actionButton("analitzar_ia_pub", "Analitzar",
-                      class = "btn-success btn-sm",
+          actionButton("traduir_ia_pub", "🌐 Traduir",
+                      class = "btn-info btn-sm",
                       style = "width: 100%; font-weight: 600; font-size: 11px;")),
-        tags$div(style = "display: flex; gap: 5px; margin-top: 5px;",
-          actionButton("recomanar_ia_pub", "Recomanar",
-                      class = "btn-success btn-sm",
-                      style = "width: 100%; font-weight: 600; font-size: 11px;"),
-        actionButton("resumir_ia_pub", "Resumir",
-                    class = "btn-success btn-sm",
-                    style = "width: 100%; font-weight: 600; font-size: 11px;")),
         tags$div(id = "resum_resultat_pub",
                 style = "margin-top: 10px; padding: 8px; background: rgba(255,255,255,0.95); border-radius: 6px; display: none; color: #2c3e50; font-size: 11px;")
       ),
@@ -833,12 +830,18 @@ ui <- dashboardPage(
     ),
     tags$div(
       style = "position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,255,255,0.95); padding: 10px; text-align: center; font-size: 11px; color: #666; border-top: 1px solid #dee2e6; z-index: 1000; backdrop-filter: blur(5px);",
-      HTML('AnotaR v1.0.0 | <a href="https://github.com/josepmuncunill/AnotaR" target="_blank" style="color: #007bff;">GitHub</a> | MIT License | IDISBA Bioinformàtica')
+      HTML('Comenta v1.0.0 | <a href="https://github.com/idisba/comenta" target="_blank" style="color: #007bff;">GitHub</a> | MIT License | IDISBA Bioinformàtica')
     )
   )
 )
 
 server <- function(input, output, session) {
+
+  # Límit de paraules per a les respostes IA (valor per defecte si està buit o és invàlid)
+  max_par <- function() {
+    v <- input$ia_max_paraules
+    if (is.null(v) || is.na(v) || v < 1) 200L else as.integer(v)
+  }
   # Crear directori temporal per PDFs de sessió
   dir_temp_session <- file.path("www", "temp", session$token)
   if (!dir.exists(dir_temp_session)) {
@@ -941,489 +944,151 @@ server <- function(input, output, session) {
     }
   })
 
-  # Resumir amb IA
-  observeEvent(input$resumir_ia_pub, {
-    req(input$text_resumir_pub)
-    text <- trimws(input$text_resumir_pub)
-
-    if (text == "" || nchar(text) < 50) {
-      showNotification(
-        "⚠️ Escriu text per resumir (mínim 50 caràcters)",
-        type = "warning",
-        duration = 3
-      )
-      return()
+  # --- Helpers IA ---
+  # Valida el model triat i prepara la clau. Retorna proveïdor, model i nom
+  config_ia <- function() {
+    proveidor <- input$ia_model_pub
+    if (is.null(proveidor) || proveidor == "") {
+      stop("Selecciona un model d'IA (⚙️ a la secció Assistent IA)")
     }
-
-    model <- input$ia_model_pub
-
-    if (is.null(model) || model == "") {
-      showNotification(
-        "⚠️ Selecciona un model d'IA primer",
-        type = "warning",
-        duration = 3
-      )
-      return()
+    if (proveidor == "gemini") {
+      api_key <- input$gemini_api_key_pub
+      if (is.null(api_key) || api_key == "") stop("Introdueix l'API key de Gemini")
+      Sys.setenv(GEMINI_API_KEY = api_key)
+      return(list(proveidor = "gemini", model = input$gemini_model_pub %||% "auto", nom = "Gemini"))
     }
+    if (!ia_ollama_disponible) stop("Ollama no està disponible")
+    model <- input$ollama_model_pub
+    if (is.null(model) || model == "") stop("Selecciona un model d'Ollama")
+    list(proveidor = "ollama", model = model, nom = model)
+  }
 
-    withProgress(message = '🤖 Resumint amb IA...', value = 0, {
+  # Notificar quin model ha respost; avisar si no és el que s'havia triat
+  notificar_model <- function(cfg, resultat) {
+    usat <- attr(resultat, "model") %||% cfg$nom
+    triat <- cfg$model %||% "auto"
+    if (cfg$proveidor == "gemini" && triat != "auto" && triat != usat) {
+      showNotification(
+        paste0("⚠️ ", triat, " no disponible ara mateix; s'ha fet servir ", usat),
+        type = "warning", duration = 6
+      )
+    } else {
+      showNotification(paste0("✅ Fet amb ", usat), type = "message", duration = 4)
+    }
+  }
+
+  # Convertir un valor R en literal JS segur (cometes, salts de línia...)
+  js_str <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
+
+  # Text de resposta -> HTML segur
+  a_html <- function(x) gsub("\n", "<br>", htmltools::htmlEscape(x))
+
+  # Mostrar resultat al requadre de la barra lateral
+  mostrar_resultat_ia <- function(titol, resultat) {
+    runjs(sprintf(
+      "$('#resum_resultat_pub').html('<strong>' + %s + '</strong><br><br>' + %s).show();",
+      js_str(titol), js_str(a_html(resultat))
+    ))
+  }
+
+  # Afegir el resultat com a anotació a l'element del document que conté el text
+  anotar_resultat_ia <- function(text_origen, resultat) {
+    paraules <- strsplit(gsub("\\s+", " ", trimws(text_origen)), " ")[[1]]
+    text_buscar <- paste(head(paraules, 8), collapse = " ")
+    runjs(sprintf("(function() {
+      try {
+        var iframe = document.querySelector('iframe');
+        if (!iframe || !iframe.contentWindow) return;
+        var doc = iframe.contentDocument || iframe.contentWindow.document;
+        var textBuscar = %s;
+        var resum = %s;
+        var nomUsuari = $('#nom_usuari').val() || 'IA';
+        // Element indexat més intern que conté el text
+        var elements = Array.from(doc.querySelectorAll('[data-element-idx]')).reverse();
+        var elementTrobat = elements.find(function(el) {
+          return (el.textContent || '').replace(/\\s+/g, ' ').trim().indexOf(textBuscar) !== -1;
+        });
+        if (!elementTrobat) {
+          Shiny.setInputValue('ia_anotacio_error', {
+            error: 'No s\\'ha trobat el text al document', _timestamp: Date.now()
+          });
+          return;
+        }
+        var idx = parseInt(elementTrobat.getAttribute('data-element-idx'));
+        var temporalId = 'ia_' + Date.now();
+        iframe.contentWindow.dibuixarNotaAncorada(idx, resum, temporalId, nomUsuari + ' (IA)');
+        elementTrobat.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        Shiny.setInputValue('guardar_anotacio', {
+          id: temporalId, text: resum, element_idx: idx, _timestamp: Date.now()
+        });
+      } catch (e) {
+        console.error('Error afegint anotació IA:', e);
+      }
+    })();", js_str(text_buscar), js_str(resultat)))
+  }
+
+  # Executar una crida IA amb barra de progrés, resultat i anotació opcional
+  # text_obligatori: FALSE per a consultes (n'hi ha prou amb la instrucció)
+  # anotar: FALSE quan el text no prové del document (consulta)
+  executar_ia <- function(missatge, titol, crida, text_obligatori = TRUE, anotar = TRUE) {
+    text <- trimws(input$text_resumir_pub %||% "")
+    if (text_obligatori && nchar(text) < 2) {
+      showNotification("⚠️ Escriu o enganxa el text", type = "warning", duration = 3)
+      return(invisible())
+    }
+    withProgress(message = missatge, value = 0.3, {
       tryCatch({
-        incProgress(0.2, detail = "Preparant...")
-
-        resum <- NULL
-
-        if (model == "gemini") {
-          api_key <- input$gemini_api_key_pub
-
-          if (is.null(api_key) || api_key == "") {
-            stop("Introdueix l'API key de Gemini")
-          }
-
-          Sys.setenv(GEMINI_API_KEY = api_key)
-
-          incProgress(0.3, detail = "Enviant a Gemini...")
-
-          resum <- resumir_text_gemini(
-            text = text,
-            max_paraules = 150,
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-
-        } else if (model == "ollama") {
-          if (!ia_ollama_disponible) {
-            stop("Ollama no està disponible")
-          }
-
-          ollama_model <- input$ollama_model_pub
-
-          if (is.null(ollama_model) || ollama_model == "") {
-            stop("Selecciona un model d'Ollama")
-          }
-
-          incProgress(0.3, detail = paste0("Processant amb ", ollama_model, "..."))
-
-          resum <- resumir_text_ollama(
-            text = text,
-            model = ollama_model,
-            max_paraules = 150,
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-        } else {
-          stop("Model no reconegut")
-        }
-
-        incProgress(0.4, detail = "Rebent resum...")
-
-        if (!is.null(resum) && nchar(resum) > 0) {
-          # Mostrar resum en un div especial
-          runjs(sprintf("
-            $('#resum_resultat_pub').html('<strong>📝 Resum generat:</strong><br><br>%s').show();
-          ", gsub("'", "\\\\'", gsub("\n", "<br>", resum))))
-
-          incProgress(0.3, detail = "Afegint anotació automàticament...")
-
-          # Afegir resum automàticament com anotació al document
-          text_net <- gsub("\\s+", " ", trimws(text))
-          paraules <- strsplit(text_net, " ")[[1]]
-          # Primeres 8 paraules per buscar
-          text_buscar <- paste(paraules[1:min(8, length(paraules))], collapse = " ")
-
-          # Netejar resum per JavaScript (escapar cometes i salts de línia)
-          resum_safe <- gsub("'", "\\\\'", gsub('"', '\\\\"', gsub("\n", " ", resum)))
-          text_buscar_safe <- gsub("'", "\\\\'", gsub('"', '\\\\"', text_buscar))
-
-          # JavaScript per buscar i afegir anotació automàticament
-          js_code <- sprintf("
-            try {
-              var iframe = document.querySelector('iframe');
-              if (!iframe || !iframe.contentWindow) {
-                console.error('No s\\'ha trobat l\\'iframe');
-                return;
-              }
-
-              var doc = iframe.contentDocument || iframe.contentWindow.document;
-              var textBuscar = '%s';
-              var resum = '%s';
-              var nomUsuari = $('#nom_usuari').val() || 'IA';
-
-              // Buscar element que conté el text
-              var elements = doc.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, td, th, .plotly-graph-div, figure');
-              var elementTrobat = null;
-
-              for (var i = 0; i < elements.length; i++) {
-                var el = elements[i];
-                var textElement = el.textContent || el.innerText || '';
-                // Normalitzar espais
-                textElement = textElement.replace(/\\s+/g, ' ').trim();
-
-                if (textElement.indexOf(textBuscar) !== -1) {
-                  elementTrobat = el;
-                  break;
-                }
-              }
-
-              if (!elementTrobat) {
-                console.warn('No s\\'ha trobat element amb el text');
-                Shiny.setInputValue('ia_anotacio_error', {
-                  error: 'No s\\'ha trobat el text al document',
-                  _timestamp: Date.now()
-                });
-                return;
-              }
-
-              // Obtenir índex de l'element
-              var idx = parseInt(elementTrobat.getAttribute('data-element-idx'));
-              if (isNaN(idx)) {
-                console.error('Element sense data-element-idx');
-                return;
-              }
-
-              // Crear anotació directament (simular funció dibuixarNotaAncorada de l'iframe)
-              var contenidor = elementTrobat.querySelector('.contenidor-notes');
-              if (!contenidor) {
-                contenidor = doc.createElement('div');
-                contenidor.classList.add('contenidor-notes');
-                elementTrobat.appendChild(contenidor);
-              }
-
-              var nota = doc.createElement('div');
-              nota.classList.add('nota-flotant-hyp');
-
-              var usuariSpan = doc.createElement('span');
-              usuariSpan.classList.add('nota-usuari');
-              usuariSpan.textContent = '🤖 ' + nomUsuari + ' (IA)';
-              nota.appendChild(usuariSpan);
-
-              var textNode = doc.createTextNode(resum);
-              nota.appendChild(textNode);
-
-              var temporalId = 'ia_' + Date.now();
-              nota.setAttribute('data-id', temporalId);
-              nota.title = 'Resum generat per IA';
-
-              contenidor.appendChild(nota);
-
-              // Scroll a l'element
-              elementTrobat.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-              // Enviar al servidor per guardar
-              Shiny.setInputValue('guardar_anotacio', {
-                id: temporalId,
-                text: resum,
-                element_idx: idx,
-                _timestamp: Date.now()
-              });
-
-              console.log('Anotació IA afegida a element', idx);
-
-            } catch(e) {
-              console.error('Error afegint anotació:', e);
-            }
-          ", text_buscar_safe, resum_safe)
-
-          runjs(js_code)
-
-          incProgress(0.1, detail = "Finalitzant...")
-
-          model_nom <- if(model == "gemini") "Gemini Flash" else input$ollama_model_pub
-
-          showNotification(
-            HTML(paste0(
-              "✅ Resum generat i afegit automàticament!<br>",
-              "<strong>Model: ", model_nom, "</strong><br>",
-              "<small>🤖 L'anotació s'ha afegit al document</small>"
-            )),
-            type = "message",
-            duration = 7
-          )
-        } else {
-          stop("No s'ha rebut resum vàlid")
-        }
-
+        cfg <- config_ia()
+        resultat <- crida(text, cfg)
+        incProgress(0.6)
+        mostrar_resultat_ia(titol, resultat)
+        if (anotar && isTRUE(input$ia_anotar_pub) && text != "") anotar_resultat_ia(text, resultat)
+        notificar_model(cfg, resultat)
       }, error = function(e) {
         showNotification(
-          HTML(paste0("<strong>❌ Error resumint:</strong><br>", e$message)),
-          type = "error",
-          duration = 10
+          HTML(paste0("<strong>❌ Error IA:</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
+          type = "error", duration = 10
         )
       })
     })
-  })
+  }
 
-  # Interpretar amb IA
-  observeEvent(input$interpretar_ia_pub, {
-    req(input$text_resumir_pub)
-    text <- trimws(input$text_resumir_pub)
-
-    if (text == "" || nchar(text) < 20) {
-      showNotification(
-        "⚠️ Escriu text/dades per interpretar (mínim 20 caràcters)",
-        type = "warning",
-        duration = 3
-      )
-      return()
-    }
-
-    model <- input$ia_model_pub
-
-    if (is.null(model) || model == "") {
-      showNotification(
-        "⚠️ Selecciona un model d'IA primer",
-        type = "warning",
-        duration = 3
-      )
-      return()
-    }
-
-    withProgress(message = '🔍 Interpretant amb IA...', value = 0, {
-      tryCatch({
-        incProgress(0.3, detail = "Processant...")
-
-        resultat <- NULL
-
-        if (model == "gemini") {
-          api_key <- input$gemini_api_key_pub
-
-          if (is.null(api_key) || api_key == "") {
-            stop("Introdueix l'API key de Gemini")
-          }
-
-          Sys.setenv(GEMINI_API_KEY = api_key)
-
-          resultat <- interpretar_resultats_gemini(
-            text = text,
-            tipus = "general",
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-
-        } else if (model == "ollama") {
-          if (!ia_ollama_disponible) {
-            stop("Ollama no està disponible")
-          }
-
-          ollama_model <- input$ollama_model_pub
-
-          if (is.null(ollama_model) || ollama_model == "") {
-            stop("Selecciona un model d'Ollama")
-          }
-
-          resultat <- interpretar_resultats_ollama(
-            text = text,
-            model = ollama_model,
-            tipus = "general",
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-        } else {
-          stop("Model no reconegut")
-        }
-
-        incProgress(0.5, detail = "Rebent interpretació...")
-
-        if (!is.null(resultat) && nchar(resultat) > 0) {
-          runjs(sprintf("
-            $('#resum_resultat_pub').html('<strong>🔍 Interpretació:</strong><br><br>%s').show();
-          ", gsub("'", "\\\\'", gsub("\n", "<br>", resultat))))
-
-          showNotification(
-            "✅ Interpretació generada! Copia-la per anotar.",
-            type = "message",
-            duration = 5
-          )
-        }
-
-        incProgress(0.2)
-
-      }, error = function(e) {
-        showNotification(
-          paste("❌ Error interpretant:", e$message),
-          type = "error",
-          duration = 10
-        )
-      })
+  # Plantilles: omplen el camp d'instrucció (l'usuari la pot editar)
+  lapply(names(PLANTILLES_IA), function(nom) {
+    observeEvent(input[[paste0("plantilla_", nom)]], {
+      updateTextAreaInput(session, "ia_instruccio_pub", value = PLANTILLES_IA[[nom]])
     })
   })
 
-  # Analitzar amb IA
-  observeEvent(input$analitzar_ia_pub, {
-    req(input$text_resumir_pub)
-    text <- trimws(input$text_resumir_pub)
-
-    if (text == "" || nchar(text) < 20) {
-      showNotification(
-        "⚠️ Escriu text/dades per analitzar (mínim 20 caràcters)",
-        type = "warning",
-        duration = 3
-      )
+  # Executar instrucció lliure
+  # Executar: amb text + instrucció analitza el text; amb només un dels dos
+  # camps (o la plantilla Consulta) fa una consulta lliure a la IA
+  observeEvent(input$executar_ia_pub, {
+    instruccio <- trimws(input$ia_instruccio_pub %||% "")
+    text <- trimws(input$text_resumir_pub %||% "")
+    if (instruccio == "" && text == "") {
+      showNotification("⚠️ Escriu una consulta o un text a analitzar", type = "warning", duration = 3)
       return()
     }
-
-    model <- input$ia_model_pub
-
-    if (is.null(model) || model == "") {
-      showNotification(
-        "⚠️ Selecciona un model d'IA primer",
-        type = "warning",
-        duration = 3
-      )
-      return()
-    }
-
-    withProgress(message = '📊 Analitzant amb IA...', value = 0, {
-      tryCatch({
-        incProgress(0.3, detail = "Processant...")
-
-        resultat <- NULL
-
-        if (model == "gemini") {
-          api_key <- input$gemini_api_key_pub
-
-          if (is.null(api_key) || api_key == "") {
-            stop("Introdueix l'API key de Gemini")
-          }
-
-          Sys.setenv(GEMINI_API_KEY = api_key)
-
-          resultat <- analitzar_dades_gemini(
-            text = text,
-            context = "",
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-
-        } else if (model == "ollama") {
-          if (!ia_ollama_disponible) {
-            stop("Ollama no està disponible")
-          }
-
-          ollama_model <- input$ollama_model_pub
-
-          if (is.null(ollama_model) || ollama_model == "") {
-            stop("Selecciona un model d'Ollama")
-          }
-
-          resultat <- analitzar_dades_ollama(
-            text = text,
-            model = ollama_model,
-            context = "",
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-        } else {
-          stop("Model no reconegut")
-        }
-
-        incProgress(0.5, detail = "Rebent anàlisi...")
-
-        if (!is.null(resultat) && nchar(resultat) > 0) {
-          runjs(sprintf("
-            $('#resum_resultat_pub').html('<strong>📊 Anàlisi:</strong><br><br>%s').show();
-          ", gsub("'", "\\\\'", gsub("\n", "<br>", resultat))))
-
-          showNotification(
-            "✅ Anàlisi generada! Copia-la per anotar.",
-            type = "message",
-            duration = 5
-          )
-        }
-
-        incProgress(0.2)
-
-      }, error = function(e) {
-        showNotification(
-          paste("❌ Error analitzant:", e$message),
-          type = "error",
-          duration = 10
-        )
-      })
-    })
+    consulta <- es_consulta(text, instruccio)
+    executar_ia(
+      if (consulta) "💬 Consultant la IA..." else "🤖 Analitzant amb IA...",
+      if (consulta) "💬 Resposta a la consulta:" else "🤖 Resposta:",
+      function(text, cfg) {
+        consulta_ia(text, instruccio, cfg$proveidor, cfg$model,
+                    idioma = input$ia_idioma_pub %||% "catala",
+                    max_paraules = max_par())
+      },
+      text_obligatori = FALSE,
+      anotar = !consulta
+    )
   })
 
-  # Recomanar amb IA
-  observeEvent(input$recomanar_ia_pub, {
-    req(input$text_resumir_pub)
-    text <- trimws(input$text_resumir_pub)
-
-    if (text == "" || nchar(text) < 20) {
-      showNotification(
-        "⚠️ Escriu text/dades per generar recomanacions (mínim 20 caràcters)",
-        type = "warning",
-        duration = 3
-      )
-      return()
-    }
-
-    model <- input$ia_model_pub
-
-    if (is.null(model) || model == "") {
-      showNotification(
-        "⚠️ Selecciona un model d'IA primer",
-        type = "warning",
-        duration = 3
-      )
-      return()
-    }
-
-    withProgress(message = '💡 Generant recomanacions...', value = 0, {
-      tryCatch({
-        incProgress(0.3, detail = "Processant...")
-
-        resultat <- NULL
-
-        if (model == "gemini") {
-          api_key <- input$gemini_api_key_pub
-
-          if (is.null(api_key) || api_key == "") {
-            stop("Introdueix l'API key de Gemini")
-          }
-
-          Sys.setenv(GEMINI_API_KEY = api_key)
-
-          resultat <- recomanacions_gemini(
-            text = text,
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-
-        } else if (model == "ollama") {
-          if (!ia_ollama_disponible) {
-            stop("Ollama no està disponible")
-          }
-
-          ollama_model <- input$ollama_model_pub
-
-          if (is.null(ollama_model) || ollama_model == "") {
-            stop("Selecciona un model d'Ollama")
-          }
-
-          resultat <- recomanacions_ollama(
-            text = text,
-            model = ollama_model,
-            idioma = input$ia_idioma_pub %||% "catala"
-          )
-        } else {
-          stop("Model no reconegut")
-        }
-
-        incProgress(0.5, detail = "Rebent recomanacions...")
-
-        if (!is.null(resultat) && nchar(resultat) > 0) {
-          runjs(sprintf("
-            $('#resum_resultat_pub').html('<strong>💡 Recomanacions:</strong><br><br>%s').show();
-          ", gsub("'", "\\\\'", gsub("\n", "<br>", resultat))))
-
-          showNotification(
-            "✅ Recomanacions generades! Copia-les per anotar.",
-            type = "message",
-            duration = 5
-          )
-        }
-
-        incProgress(0.2)
-
-      }, error = function(e) {
-        showNotification(
-          paste("❌ Error generant recomanacions:", e$message),
-          type = "error",
-          duration = 10
-        )
-      })
+  # Traduir (sense límit de paraules)
+  observeEvent(input$traduir_ia_pub, {
+    executar_ia("🌐 Traduint...", "🌐 Traducció:", function(text, cfg) {
+      traduir_ia(text, cfg$proveidor, cfg$model,
+                 idioma_desti = input$ia_idioma_pub %||% "catala")
     })
   })
 
@@ -1442,421 +1107,59 @@ server <- function(input, output, session) {
     )
   })
 
-  #   # Interpretar amb IA
-  #   observeEvent(input$interpretar_ia_pub, {
-  #     req(input$text_resumir_pub)
-  #     text <- trimws(input$text_resumir_pub)
-  # 
-  #     if (text == "" || nchar(text) < 20) {
-  #       showNotification(
-  #         "⚠️ Escriu text/dades per interpretar (mínim 20 caràcters)",
-  #         type = "warning",
-  #         duration = 3
-  #       )
-  #       return()
-  #     }
-  # 
-  #     model <- input$ia_model_pub
-  #     tipus <- input$tipus_dades_pub %||% "general"
-  # 
-  #     if (is.null(model) || model == "") {
-  #       showNotification(
-  #         "⚠️ Selecciona un model d'IA primer",
-  #         type = "warning",
-  #         duration = 3
-  #       )
-  #       return()
-  #     }
-  # 
-  #     withProgress(message = '🔍 Interpretant amb IA...', value = 0, {
-  #       tryCatch({
-  #         incProgress(0.3, detail = "Analitzant...")
-  # 
-  #         interpretacio <- NULL
-  # 
-  #         if (model == "gemini") {
-  #           api_key <- input$gemini_api_key_pub
-  # 
-  #           if (is.null(api_key) || api_key == "") {
-  #             stop("Introdueix l'API key de Gemini")
-  #           }
-  # 
-  #           Sys.setenv(GEMINI_API_KEY = api_key)
-  # 
-  #           interpretacio <- interpretar_resultats_gemini(
-  #             text = text,
-  #             tipus = tipus,
-  #             idioma = input$ia_idioma_pub %||% "catala"
-  #           )
-  # 
-  #         } else if (model == "ollama") {
-  #           if (!ia_ollama_disponible) {
-  #             stop("Ollama no està disponible")
-  #           }
-  # 
-  #           ollama_model <- input$ollama_model_pub
-  # 
-  #           if (is.null(ollama_model) || ollama_model == "") {
-  #             stop("Selecciona un model d'Ollama")
-  #           }
-  # 
-  #           interpretacio <- interpretar_resultats_ollama(
-  #             text = text,
-  #             model = ollama_model,
-  #             tipus = tipus,
-  #             idioma = input$ia_idioma_pub %||% "catala"
-  #           )
-  #         } else {
-  #           stop("Model no reconegut")
-  #         }
-  # 
-  #         incProgress(0.5, detail = "Rebent interpretació...")
-  # 
-  #         if (!is.null(interpretacio) && nchar(interpretacio) > 0) {
-  #           runjs(sprintf("
-  #             $('#resum_resultat_pub').html('<strong>🔍 Interpretació:</strong><br><br>%s').show();
-  #           ", gsub("'", "\\\\'", gsub("\n", "<br>", interpretacio))))
-  # 
-  #           showNotification(
-  #             "✅ Interpretació generada! Copia-la per anotar.",
-  #             type = "message",
-  #             duration = 5
-  #           )
-  #         }
-  # 
-  #         incProgress(0.2)
-  # 
-  #       }, error = function(e) {
-  #         showNotification(
-  #           paste("❌ Error:", e$message),
-  #           type = "error",
-  #           duration = 10
-  #         )
-  #       })
-  #     })
-  #   })
-  # 
-  #   # Analitzar amb IA
-  #   observeEvent(input$analitzar_ia_pub, {
-  #     req(input$text_resumir_pub)
-  #     text <- trimws(input$text_resumir_pub)
-  # 
-  #     if (text == "" || nchar(text) < 20) {
-  #       showNotification(
-  #         "⚠️ Escriu text/dades per analitzar (mínim 20 caràcters)",
-  #         type = "warning",
-  #         duration = 3
-  #       )
-  #       return()
-  #     }
-  # 
-  #     model <- input$ia_model_pub
-  # 
-  #     if (is.null(model) || model == "") {
-  #       showNotification(
-  #         "⚠️ Selecciona un model d'IA primer",
-  #         type = "warning",
-  #         duration = 3
-  #       )
-  #       return()
-  #     }
-  # 
-  #     withProgress(message = '📊 Analitzant amb IA...', value = 0, {
-  #       tryCatch({
-  #         incProgress(0.3, detail = "Analitzant en profunditat...")
-  # 
-  #         analisi <- NULL
-  # 
-  #         if (model == "gemini") {
-  #           api_key <- input$gemini_api_key_pub
-  # 
-  #           if (is.null(api_key) || api_key == "") {
-  #             stop("Introdueix l'API key de Gemini")
-  #           }
-  # 
-  #           Sys.setenv(GEMINI_API_KEY = api_key)
-  # 
-  #           analisi <- analitzar_dades_gemini(
-  #             text = text,
-  #             context = "",
-  #             idioma = input$ia_idioma_pub %||% "catala"
-  #           )
-  # 
-  #         } else if (model == "ollama") {
-  #           if (!ia_ollama_disponible) {
-  #             stop("Ollama no està disponible")
-  #           }
-  # 
-  #           ollama_model <- input$ollama_model_pub
-  # 
-  #           if (is.null(ollama_model) || ollama_model == "") {
-  #             stop("Selecciona un model d'Ollama")
-  #           }
-  # 
-  #           analisi <- analitzar_dades_ollama(
-  #             text = text,
-  #             model = ollama_model,
-  #             context = "",
-  #             idioma = input$ia_idioma_pub %||% "catala"
-  #           )
-  #         } else {
-  #           stop("Model no reconegut")
-  #         }
-  # 
-  #         incProgress(0.5, detail = "Rebent anàlisi...")
-  # 
-  #         if (!is.null(analisi) && nchar(analisi) > 0) {
-  #           runjs(sprintf("
-  #             $('#resum_resultat_pub').html('<strong>📊 Anàlisi detallada:</strong><br><br>%s').show();
-  #           ", gsub("'", "\\\\'", gsub("\n", "<br>", analisi))))
-  # 
-  #           showNotification(
-  #             "✅ Anàlisi completa! Copia-la per anotar.",
-  #             type = "message",
-  #             duration = 5
-  #           )
-  #         }
-  # 
-  #         incProgress(0.2)
-  # 
-  #       }, error = function(e) {
-  #         showNotification(
-  #           paste("❌ Error:", e$message),
-  #           type = "error",
-  #           duration = 10
-  #         )
-  #       })
-  #     })
-  #   })
-  # 
-  #   # Recomanacions amb IA
-  #   observeEvent(input$recomanar_ia_pub, {
-  #     req(input$text_resumir_pub)
-  #     text <- trimws(input$text_resumir_pub)
-  # 
-  #     if (text == "" || nchar(text) < 20) {
-  #       showNotification(
-  #         "⚠️ Escriu text/dades per generar recomanacions (mínim 20 caràcters)",
-  #         type = "warning",
-  #         duration = 3
-  #       )
-  #       return()
-  #     }
-  # 
-  #     model <- input$ia_model_pub
-  # 
-  #     if (is.null(model) || model == "") {
-  #       showNotification(
-  #         "⚠️ Selecciona un model d'IA primer",
-  #         type = "warning",
-  #         duration = 3
-  #       )
-  #       return()
-  #     }
-  # 
-  #     withProgress(message = '💡 Generant recomanacions...', value = 0, {
-  #       tryCatch({
-  #         incProgress(0.3, detail = "Processant...")
-  # 
-  #         recomanacions <- NULL
-  # 
-  #         if (model == "gemini") {
-  #           api_key <- input$gemini_api_key_pub
-  # 
-  #           if (is.null(api_key) || api_key == "") {
-  #             stop("Introdueix l'API key de Gemini")
-  #           }
-  # 
-  #           Sys.setenv(GEMINI_API_KEY = api_key)
-  # 
-  #           recomanacions <- recomanacions_gemini(
-  #             text = text,
-  #             idioma = input$ia_idioma_pub %||% "catala"
-  #           )
-  # 
-  #         } else if (model == "ollama") {
-  #           if (!ia_ollama_disponible) {
-  #             stop("Ollama no està disponible")
-  #           }
-  # 
-  #           ollama_model <- input$ollama_model_pub
-  # 
-  #           if (is.null(ollama_model) || ollama_model == "") {
-  #             stop("Selecciona un model d'Ollama")
-  #           }
-  # 
-  #           recomanacions <- recomanacions_ollama(
-  #             text = text,
-  #             model = ollama_model,
-  #             idioma = input$ia_idioma_pub %||% "catala"
-  #           )
-  #         } else {
-  #           stop("Model no reconegut")
-  #         }
-  # 
-  #         incProgress(0.5, detail = "Rebent recomanacions...")
-  # 
-  #         if (!is.null(recomanacions) && nchar(recomanacions) > 0) {
-  #           runjs(sprintf("
-  #             $('#resum_resultat_pub').html('<strong>💡 Recomanacions:</strong><br><br>%s').show();
-  #           ", gsub("'", "\\\\'", gsub("\n", "<br>", recomanacions))))
-  # 
-  #           showNotification(
-  #             "✅ Recomanacions generades! Copia-les per anotar.",
-  #             type = "message",
-  #             duration = 5
-  #           )
-  #         }
-  # 
-  #         incProgress(0.2)
-  # 
-  #       }, error = function(e) {
-  #         showNotification(
-  #           paste("❌ Error:", e$message),
-  #           type = "error",
-  #           duration = 10
-  #         )
-  #       })
-  #     })
-  #   })
-  # })
 
   # === Fi secció IA ===
 
-  # Auto-interpretació d'elements (taules i gràfics)
+  # Accions IA sobre elements del document (text, taules, gràfics, seccions)
+  # accio: plantilla (resumir/interpretar/analitzar/recomanar), 'lliure' o 'traduir'
   observeEvent(input$auto_interpretar, {
-      req(input$auto_interpretar)
-  
-      element <- input$auto_interpretar
-  
-      # Missatge de loading segons acció
-      missatge <- switch(element$accio,
-        'interpretar' = '🔍 Interpretant',
-        'analitzar' = '📊 Analitzant',
-        'recomanar' = '💡 Generant recomanacions',
-        '🤖 Processant'
-      )
-  
-      withProgress(message = paste0(missatge, '...'), value = 0, {
-      tryCatch({
-        incProgress(0.3)
-  
-        # Seleccionar model
-        model <- input$ia_model_pub
-        idioma <- input$ia_idioma_pub %||% "catala"
-  
-        if (is.null(model) || model == "") {
-          stop("Selecciona un model d'IA a la sidebar (secció 🤖 Assistent IA)")
-        }
-  
-        # Executar funció corresponent
-        resultat <- NULL
-  
-        if (model == "gemini") {
-          api_key <- input$gemini_api_key_pub
-          if (is.null(api_key) || api_key == "") {
-            stop("Introdueix l'API key de Gemini a la sidebar")
-          }
-          Sys.setenv(GEMINI_API_KEY = api_key)
-  
-          incProgress(0.2)
-  
-          resultat <- switch(element$accio,
-            'interpretar' = interpretar_resultats_gemini(
-              text = element$dades,
-              tipus = element$tipus_dades %||% "general",
-              idioma = idioma
-            ),
-            'analitzar' = analitzar_dades_gemini(
-              text = element$dades,
-              context = "",
-              idioma = idioma
-            ),
-            'recomanar' = recomanacions_gemini(
-              text = element$dades,
-              idioma = idioma
-            ),
-            'resumir' = resumir_text_gemini(
-              text = element$dades,
-              max_paraules = 150,
-              idioma = idioma
-            )
-          )
-  
-        } else if (model == "ollama") {
-          if (!ia_ollama_disponible) {
-            stop("Ollama no està disponible")
-          }
-  
-          ollama_model <- input$ollama_model_pub
-          if (is.null(ollama_model) || ollama_model == "") {
-            stop("Selecciona un model d'Ollama a la sidebar")
-          }
-  
-          incProgress(0.2)
-  
-          resultat <- switch(element$accio,
-            'interpretar' = interpretar_resultats_ollama(
-              text = element$dades,
-              model = ollama_model,
-              tipus = element$tipus_dades %||% "general",
-              idioma = idioma
-            ),
-            'analitzar' = analitzar_dades_ollama(
-              text = element$dades,
-              model = ollama_model,
-              context = "",
-              idioma = idioma
-            ),
-            'recomanar' = recomanacions_ollama(
-              text = element$dades,
-              model = ollama_model,
-              idioma = idioma
-            ),
-            'resumir' = resumir_text_ollama(
-              text = element$dades,
-              model = ollama_model,
-              max_paraules = 150,
-              idioma = idioma
-            )
-          )
-        } else {
-          stop("Model no reconegut")
-        }
-  
-        incProgress(0.5)
-  
-        if (!is.null(resultat) && nchar(resultat) > 0) {
-          # Enviar resultat a JavaScript
-          runjs(sprintf("
-            mostrarResultatInterpretacio('%s', '%s', '%s');
-          ", element$element_id,
-             gsub("'", "\\\\'", gsub("\n", "<br>", resultat)),
-             element$accio))
-  
-          accio_nom <- if(element$accio == 'interpretar') {
-            'Interpretació'
-          } else if(element$accio == 'analitzar') {
-            'Anàlisi'
-          } else {
-            'Recomanacions'
-          }
+    req(input$auto_interpretar)
+    element <- input$auto_interpretar
+    accio <- element$accio %||% "lliure"
 
-          showNotification(
-            paste0("✅ ", accio_nom, " generada!"),
-            type = "message",
-            duration = 3
-          )
+    missatge <- switch(accio,
+      interpretar = "🔍 Interpretant",
+      analitzar   = "📊 Analitzant",
+      recomanar   = "💡 Generant recomanacions",
+      resumir     = "📝 Resumint",
+      traduir     = "🌐 Traduint",
+      "🤖 Consultant la IA"
+    )
+
+    withProgress(message = paste0(missatge, "..."), value = 0.3, {
+      tryCatch({
+        cfg <- config_ia()
+        idioma <- input$ia_idioma_pub %||% "catala"
+
+        if (accio == "traduir") {
+          resultat <- traduir_ia(element$dades, cfg$proveidor, cfg$model, idioma_desti = idioma)
+        } else {
+          # Instrucció: la lliure enviada des de l'element o la plantilla de l'acció
+          instruccio <- if (accio == "lliure") element$instruccio else PLANTILLES_IA[[accio]]
+          if (is.null(instruccio) || trimws(instruccio) == "") {
+            stop("Escriu una instrucció a la secció 🤖 Assistent IA")
+          }
+          # Indicar el tipus de contingut (taula, gràfic, secció...) al model
+          contingut <- paste0("[Tipus de contingut: ", element$tipus_dades %||% "general", "]\n", element$dades)
+          resultat <- consulta_ia(contingut, instruccio, cfg$proveidor, cfg$model,
+                                  idioma = idioma, max_paraules = max_par())
         }
-  
+
+        incProgress(0.6)
+
+        if (!is.null(resultat) && nchar(resultat) > 0) {
+          runjs(sprintf(
+            "mostrarResultatInterpretacio(%s, %s, %s);",
+            js_str(element$element_id), js_str(a_html(resultat)), js_str(accio)
+          ))
+          notificar_model(cfg, resultat)
+        }
+
       }, error = function(e) {
-        # Amagar loading
-        runjs(sprintf("amagarLoadingElement('%s');", element$element_id))
-  
+        runjs(sprintf("amagarLoadingElement(%s);", js_str(element$element_id)))
         showNotification(
-          HTML(paste0("<strong>❌ Error:</strong><br>", e$message)),
-          type = "error",
-          duration = 10
+          HTML(paste0("<strong>❌ Error:</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
+          type = "error", duration = 10
         )
       })
     })
@@ -2162,12 +1465,13 @@ server <- function(input, output, session) {
     }
   })
 
+  
   # Descarregar HTML anotat
   output$descarregar_html <- downloadHandler(
     filename = function() {
       if (!is.null(nom_document())) {
         nom_base <- tools::file_path_sans_ext(nom_document())
-        paste0(nom_base, "_anotat.html")
+        paste0(nom_base,"_",Sys.Date(), "_anotat.html")
       } else {
         "document_anotat.html"
       }
@@ -2187,3 +1491,4 @@ server <- function(input, output, session) {
 }
 
 shinyApp(ui = ui, server = server)
+

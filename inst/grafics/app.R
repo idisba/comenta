@@ -604,7 +604,7 @@ server <- function(input, output, session) {
 
           # Crear PowerPoint
           doc <- read_pptx() |>
-            add_slide() |>
+            add_slide(layout = "Title and Content", master = "Office Theme") |>
             ph_with(value = p_dml, location = location)
 
           incProgress(0.15, detail = "Desant arxiu...")
@@ -618,6 +618,9 @@ server <- function(input, output, session) {
 
         }, error = function(e) {
           status_text(paste0("❌ Error generant PowerPoint: ", conditionMessage(e)))
+          message("Error PPTX: ", conditionMessage(e))
+          # Rellançar perquè Shiny no serveixi un fitxer inexistent
+          stop(e)
         })
       })
     }

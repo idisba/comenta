@@ -1,6 +1,6 @@
 Package: Comenta
 Type: Package
-Title: Comentari Col·laboratiu i Mentor IA per Documents Científics
+Title: Collaborative comments with AI
 Version: 0.1.0
 Authors@R: c(
     person("IDISBA", "Bioinformàtica", email = "bioinformatica@idisba.es", role = c("aut", "cre"))
