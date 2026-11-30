@@ -78,3 +78,20 @@ tests/testthat/*.png
 # Shiny specific
 *.sqlite
 shiny_pdf_viewer/
+
+# Credencials i secrets (no pujar mai)
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+credentials*.json
+service-account*.json
+.netrc
+
+# Fitxers locals generats (no formen part del paquet)
+/DESENVOLUPAMENT.html
+/README.html
+/volcano_demo.rds
+inst/public/Presentation*.pdf
+inst/public/www/temp/
