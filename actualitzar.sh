@@ -15,17 +15,26 @@ set -euo pipefail
 
 PAQUET_DIR="/opt/shiny-server/samples/sample-apps/Comenta"
 LIB_SISTEMA="/usr/local/lib/R/site-library"
-LIB_USUARI=$(Rscript -e 'cat(.libPaths()[1])')
+
+# Usuari real: si s'executa amb sudo, el que ha cridat sudo (no root)
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+  COM_USUARI=(sudo -u "$SUDO_USER" -H)
+else
+  COM_USUARI=()
+fi
+LIB_USUARI=$("${COM_USUARI[@]}" Rscript -e 'cat(.libPaths()[1])')
 
 cd "$PAQUET_DIR"
 
 echo "🔄 Actualitzant el paquet Comenta"
 echo ""
 
-# 1. Llibreria de l'usuari (RStudio)
+# 1. Llibreria de l'usuari (RStudio), amb l'usuari real
 echo "📦 1/3 Llibreria de l'usuari: $LIB_USUARI"
-R CMD INSTALL --no-multiarch -l "$LIB_USUARI" . > /tmp/comenta_install_usuari.log 2>&1 \
-  || { echo "❌ Error instal·lant (vegeu /tmp/comenta_install_usuari.log)"; exit 1; }
+LOG_USUARI=$(mktemp /tmp/comenta_install_usuari.XXXX.log)
+chmod 666 "$LOG_USUARI"
+"${COM_USUARI[@]}" R CMD INSTALL --no-multiarch -l "$LIB_USUARI" . > "$LOG_USUARI" 2>&1 \
+  || { echo "❌ Error instal·lant (vegeu $LOG_USUARI)"; exit 1; }
 echo "   ✅ Fet"
 
 # 2. Llibreria del sistema (Shiny Server). Cal sudo.
