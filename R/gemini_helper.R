@@ -6,7 +6,11 @@ library(httr)
 library(jsonlite)
 
 # Configuració
-GEMINI_API_KEY <- Sys.getenv("GEMINI_API_KEY")
+# La clau NO es desa com a constant: es llegiria en instal·lar el paquet i
+# quedaria guardada dins dels fitxers instal·lats. Es llegeix a cada crida.
+gemini_api_key <- function() {
+  Sys.getenv("GEMINI_API_KEY")
+}
 GEMINI_MODEL <- "gemini-flash-latest"  # Àlies al Flash vigent (no es retira)
 GEMINI_ENDPOINT <- "https://generativelanguage.googleapis.com/v1beta"
 
@@ -14,7 +18,7 @@ GEMINI_ENDPOINT <- "https://generativelanguage.googleapis.com/v1beta"
 #'
 #' @return TRUE si l'API key està configurada
 gemini_disponible <- function() {
-  return(GEMINI_API_KEY != "" && !is.null(GEMINI_API_KEY))
+  nzchar(gemini_api_key())
 }
 
 #' Resumir text amb Gemini
@@ -52,7 +56,7 @@ resumir_text_gemini <- function(text, max_paraules = 200, idioma = "catala") {
   # URL de l'API
   url <- paste0(
     GEMINI_ENDPOINT, "/models/", GEMINI_MODEL,
-    ":generateContent?key=", GEMINI_API_KEY
+    ":generateContent?key=", gemini_api_key()
   )
 
   # Cos de la petició
@@ -127,7 +131,7 @@ extreure_conceptes_gemini <- function(text, num_conceptes = 5) {
 
   url <- paste0(
     GEMINI_ENDPOINT, "/models/", GEMINI_MODEL,
-    ":generateContent?key=", GEMINI_API_KEY
+    ":generateContent?key=", gemini_api_key()
   )
 
   body <- list(
@@ -187,7 +191,7 @@ traduir_gemini <- function(text, idioma_desti = "angles") {
 
   url <- paste0(
     GEMINI_ENDPOINT, "/models/", GEMINI_MODEL,
-    ":generateContent?key=", GEMINI_API_KEY
+    ":generateContent?key=", gemini_api_key()
   )
 
   body <- list(
@@ -260,7 +264,7 @@ interpretar_resultats_gemini <- function(text, tipus = "general", idioma = "cata
 
   url <- paste0(
     GEMINI_ENDPOINT, "/models/", GEMINI_MODEL,
-    ":generateContent?key=", GEMINI_API_KEY
+    ":generateContent?key=", gemini_api_key()
   )
 
   body <- list(
@@ -338,7 +342,7 @@ analitzar_dades_gemini <- function(text, context = "", idioma = "catala", max_pa
 
   url <- paste0(
     GEMINI_ENDPOINT, "/models/", GEMINI_MODEL,
-    ":generateContent?key=", GEMINI_API_KEY
+    ":generateContent?key=", gemini_api_key()
   )
 
   body <- list(
@@ -412,7 +416,7 @@ recomanacions_gemini <- function(text, idioma = "catala", max_paraules = 250) {
 
   url <- paste0(
     GEMINI_ENDPOINT, "/models/", GEMINI_MODEL,
-    ":generateContent?key=", GEMINI_API_KEY
+    ":generateContent?key=", gemini_api_key()
   )
 
   body <- list(

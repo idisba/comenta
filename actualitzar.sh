@@ -1,46 +1,60 @@
 #!/bin/bash
-# Script per actualitzar el paquet Comenta i reiniciar les apps del servidor
+# Actualitza TOTES les còpies instal·lades del paquet Comenta i reinicia Shiny Server.
+#
+# Per què cal: el paquet existeix en dues llibreries i cadascuna l'usa algú diferent:
+#   - llibreria de l'usuari (~/R/...)            -> RStudio, run_public() i companyia
+#   - llibreria del sistema (site-library)        -> Shiny Server (usuari 'shiny'),
+#                                                   inclosa la carpeta comenta-server
+# Si només se n'actualitza una, les apps veuen versions diferents.
+#
+# Ús (des de qualsevol carpeta):
+#   bash /opt/shiny-server/samples/sample-apps/Comenta/actualitzar.sh
+# Després, a RStudio: Session -> Restart R
 
-set -e
+set -euo pipefail
 
-echo "🔄 Actualitzant paquet Comenta..."
-echo ""
-
-# Directori del paquet
 PAQUET_DIR="/opt/shiny-server/samples/sample-apps/Comenta"
-SERVIDOR_DIR="/opt/shiny-server/samples/sample-apps/comenta-server"
+LIB_SISTEMA="/usr/local/lib/R/site-library"
+LIB_USUARI=$(Rscript -e 'cat(.libPaths()[1])')
 
-# Reinstal·lar paquet
 cd "$PAQUET_DIR"
-R --vanilla --quiet << 'EOF'
-cat("📦 Reinstal·lant Comenta...\n")
-devtools::install(".", quiet = TRUE, dependencies = FALSE)
-cat("✅ Paquet reinstal·lat!\n")
-EOF
 
+echo "🔄 Actualitzant el paquet Comenta"
 echo ""
-echo "🔄 Reiniciant apps del servidor Shiny..."
 
-# Tocar restart.txt de cada app per forçar reinici
-for app in colab pdf grafics public; do
-  if [ -d "$SERVIDOR_DIR/$app" ]; then
-    # Provar sense sudo primer
-    if touch "$SERVIDOR_DIR/$app/restart.txt" 2>/dev/null; then
-      echo "  ✅ $app reiniciat"
-    else
-      # Si falla, intentar amb sudo
-      echo "  ⚠️  Cal sudo per reiniciar $app"
-      sudo touch "$SERVIDOR_DIR/$app/restart.txt" 2>/dev/null && echo "  ✅ $app reiniciat amb sudo" || echo "  ❌ No s'ha pogut reiniciar $app"
-    fi
+# 1. Llibreria de l'usuari (RStudio)
+echo "📦 1/3 Llibreria de l'usuari: $LIB_USUARI"
+R CMD INSTALL --no-multiarch -l "$LIB_USUARI" . > /tmp/comenta_install_usuari.log 2>&1 \
+  || { echo "❌ Error instal·lant (vegeu /tmp/comenta_install_usuari.log)"; exit 1; }
+echo "   ✅ Fet"
+
+# 2. Llibreria del sistema (Shiny Server). Cal sudo.
+echo "📦 2/3 Llibreria del sistema: $LIB_SISTEMA (demana sudo)"
+sudo R CMD INSTALL --no-multiarch -l "$LIB_SISTEMA" . > /tmp/comenta_install_sistema.log 2>&1 \
+  || { echo "❌ Error instal·lant (vegeu /tmp/comenta_install_sistema.log)"; exit 1; }
+echo "   ✅ Fet"
+
+# 3. Reiniciar Shiny Server perquè els processos R carreguin el paquet nou
+echo "🔁 3/3 Reiniciant Shiny Server"
+sudo systemctl restart shiny-server
+echo "   ✅ Fet"
+
+# Verificació: l'app de cada còpia ha de ser idèntica a la font
+echo ""
+echo "🔍 Verificació (inst/public vs còpies instal·lades)"
+for LIB in "$LIB_USUARI" "$LIB_SISTEMA"; do
+  if diff -rq --exclude=temp inst/public "$LIB/Comenta/public" > /dev/null; then
+    echo "   ✅ $LIB"
+  else
+    echo "   ⚠️  $LIB té diferències amb inst/public"
   fi
 done
 
 echo ""
-echo "✅ Tot actualitzat!"
+echo "✅ Tot actualitzat. Ara:"
+echo "   • RStudio: Session -> Restart R"
+echo "   • Navegador: recàrrega forçada (Ctrl+Shift+R) si hi ha canvis de JavaScript"
 echo ""
-echo "Les apps estan disponibles a:"
-echo "  • library(Comenta); run_colab() / run_pdf() / run_grafics() / run_public()"
-echo "  • http://localhost:3838/shiny/sample-apps/comenta-server/colab/"
-echo "  • http://localhost:3838/shiny/sample-apps/comenta-server/pdf/"
-echo "  • http://localhost:3838/shiny/sample-apps/comenta-server/grafics/"
-echo "  • http://localhost:3838/shiny/sample-apps/comenta-server/public/"
+echo "Apps:"
+echo "   • library(Comenta); run_colab() / run_pdf() / run_grafics() / run_public()"
+echo "   • https://<servidor>/shiny/sample-apps/comenta-server/{colab,pdf,grafics,public}/"

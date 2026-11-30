@@ -607,7 +607,7 @@ JS_EXPORTACIO_ESTATIC <- "
 </script>
 "
 
-ui <- dashboardPage(
+ui_pagina <- dashboardPage(
   header = dashboardHeader(
     title = tags$div(
       style = "display: flex; align-items: center; gap: 12px;",
@@ -741,7 +741,14 @@ ui <- dashboardPage(
                     class = "btn-success",
                     style = "width: 100%; margin: 0;"),
       br(), br(),
-      textOutput("avis")
+      textOutput("avis"),
+      tags$div(
+        style = "color: rgba(255,255,255,0.7); font-size: 9px; margin-top: 15px;",
+        "📊 Aquesta app registra estadístiques d'ús anònimes (ubicació aproximada per país i regió). No es desen IP ni continguts.",
+        tags$br(),
+        tags$a(href = "https://db-ip.com", target = "_blank",
+               style = "color: rgba(255,255,255,0.7);", "IP Geolocation by DB-IP")
+      )
     ),
     width = "350px"
   ),
@@ -848,8 +855,17 @@ server <- function(input, output, session) {
     dir.create(dir_temp_session, recursive = TRUE)
   }
 
+  # Registre d'ús anònim: sessió aleatòria, origen intern/extern, visitant
+  # pseudònim diari i dispositiu. No es desa la IP ni cap contingut.
+  id_sessio <- substr(session$token, 1, 8)
+  observeEvent(input$registre_info, {
+    registrar_inici_sessio(session, info = input$registre_info)
+  }, once = TRUE)
+  inici_sessio <- Sys.time()
+
   # Netejar al tancar sessió
   session$onSessionEnded(function() {
+    registrar_us(id_sessio, "fi", round(as.numeric(difftime(Sys.time(), inici_sessio, units = "mins")), 1))
     if (dir.exists(dir_temp_session)) {
       unlink(dir_temp_session, recursive = TRUE)
     }
@@ -859,6 +875,9 @@ server <- function(input, output, session) {
   document_html <- reactiveVal(NULL)
   nom_document <- reactiveVal(NULL)
   tipus_document <- reactiveVal(NULL) # "html" o "pdf"
+  # Comptador de pujades: força el re-render del visor encara que es torni a
+  # pujar un fitxer amb el mateix nom
+  versio_document <- reactiveVal(0)
   pdf_base64 <- reactiveVal(NULL) # PDF codificat en base64
   pdf_temp_path <- reactiveVal(NULL) # Ruta temporal del PDF
 
@@ -964,8 +983,10 @@ server <- function(input, output, session) {
   }
 
   # Notificar quin model ha respost; avisar si no és el que s'havia triat
-  notificar_model <- function(cfg, resultat) {
+  # accio: consulta, analisi, traduccio, element:<accio>
+  notificar_model <- function(cfg, resultat, accio = "") {
     usat <- attr(resultat, "model") %||% cfg$nom
+    registrar_us(id_sessio, "ia", paste0(accio, " | ", cfg$proveidor, ":", usat))
     triat <- cfg$model %||% "auto"
     if (cfg$proveidor == "gemini" && triat != "auto" && triat != usat) {
       showNotification(
@@ -1030,7 +1051,7 @@ server <- function(input, output, session) {
   # Executar una crida IA amb barra de progrés, resultat i anotació opcional
   # text_obligatori: FALSE per a consultes (n'hi ha prou amb la instrucció)
   # anotar: FALSE quan el text no prové del document (consulta)
-  executar_ia <- function(missatge, titol, crida, text_obligatori = TRUE, anotar = TRUE) {
+  executar_ia <- function(missatge, titol, crida, text_obligatori = TRUE, anotar = TRUE, accio = "") {
     text <- trimws(input$text_resumir_pub %||% "")
     if (text_obligatori && nchar(text) < 2) {
       showNotification("⚠️ Escriu o enganxa el text", type = "warning", duration = 3)
@@ -1043,8 +1064,9 @@ server <- function(input, output, session) {
         incProgress(0.6)
         mostrar_resultat_ia(titol, resultat)
         if (anotar && isTRUE(input$ia_anotar_pub) && text != "") anotar_resultat_ia(text, resultat)
-        notificar_model(cfg, resultat)
+        notificar_model(cfg, resultat, accio)
       }, error = function(e) {
+        registrar_us(id_sessio, "error_ia", paste0(accio, " | ", conditionMessage(e)))
         showNotification(
           HTML(paste0("<strong>❌ Error IA:</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
           type = "error", duration = 10
@@ -1080,7 +1102,8 @@ server <- function(input, output, session) {
                     max_paraules = max_par())
       },
       text_obligatori = FALSE,
-      anotar = !consulta
+      anotar = !consulta,
+      accio = if (consulta) "consulta" else "analisi"
     )
   })
 
@@ -1089,7 +1112,7 @@ server <- function(input, output, session) {
     executar_ia("🌐 Traduint...", "🌐 Traducció:", function(text, cfg) {
       traduir_ia(text, cfg$proveidor, cfg$model,
                  idioma_desti = input$ia_idioma_pub %||% "catala")
-    })
+    }, accio = "traduccio")
   })
 
   # Gestió d'errors de l'anotació automàtica
@@ -1152,10 +1175,11 @@ server <- function(input, output, session) {
             "mostrarResultatInterpretacio(%s, %s, %s);",
             js_str(element$element_id), js_str(a_html(resultat)), js_str(accio)
           ))
-          notificar_model(cfg, resultat)
+          notificar_model(cfg, resultat, paste0("element:", accio))
         }
 
       }, error = function(e) {
+        registrar_us(id_sessio, "error_ia", paste0("element:", accio, " | ", conditionMessage(e)))
         runjs(sprintf("amagarLoadingElement(%s);", js_str(element$element_id)))
         showNotification(
           HTML(paste0("<strong>❌ Error:</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
@@ -1174,6 +1198,7 @@ server <- function(input, output, session) {
 
     tryCatch({
       extension <- tolower(tools::file_ext(input$pujar_html$name))
+      registrar_us(id_sessio, "document", extension)
 
       if (extension == "pdf") {
         # Guardar PDF temporalment
@@ -1198,6 +1223,7 @@ server <- function(input, output, session) {
       }
 
       nom_document(input$pujar_html$name)
+      versio_document(versio_document() + 1)
 
       # Reiniciar anotacions
       anotacions(data.frame(
@@ -1300,6 +1326,7 @@ server <- function(input, output, session) {
     # Només re-renderitzar quan canvia el document, NO quan canvien anotacions
     tipus_document()
     nom_document()
+    versio_document()
 
     if (is.null(tipus_document())) {
       return(tags$div(
@@ -1345,6 +1372,7 @@ server <- function(input, output, session) {
     cat("📡 Event guardar_anotacio rebut!\n")
 
     dades <- input$guardar_anotacio
+    registrar_us(id_sessio, "anotacio")
     cat("   ID:", dades$id, "\n")
     cat("   Text:", substr(dades$text, 1, 50), "...\n")
     cat("   Element idx:", dades$element_idx, "\n")
@@ -1477,6 +1505,7 @@ server <- function(input, output, session) {
       }
     },
     content = function(file) {
+      registrar_us(id_sessio, "descarrega", tipus_document())
       if (tipus_document() == "pdf") {
         # Generar HTML autònom amb PDF incrustat
         writeLines(generar_pdf_autonom(), file, useBytes = TRUE)
@@ -1488,6 +1517,13 @@ server <- function(input, output, session) {
   )
 
   output$avis <- renderText({ status() })
+}
+
+# UI com a funció: la petició inicial de la pàgina porta les capçaleres reals
+# (IP via Apache, navegador) que Shiny Server no passa a la sessió websocket.
+# script_registre() n'envia a la sessió només dades derivades, mai la IP.
+ui <- function(req) {
+  tagList(ui_pagina, script_registre(req))
 }
 
 shinyApp(ui = ui, server = server)

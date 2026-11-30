@@ -5,137 +5,92 @@
 
 console.log('📦 auto_interpret.js carregat!');
 
-// Variable global per evitar múltiples inicialitzacions
-let autoInterpretInicialitzat = false;
+// Temporitzador pendent de processament (debounce entre càrregues seguides)
+let temporitzadorProcessament = null;
 
-function inicialitzarAutoInterpret() {
-  console.log('🤖 ========================================');
-  console.log('🤖 INICIALITZANT AUTO-INTERPRETACIÓ');
-  console.log('🤖 ========================================');
+// Processar el document de l'iframe ACTUAL. Accepta l'iframe, un event 'load'
+// o res (llavors busca l'iframe que hi hagi ara a la pàgina). No es guarda cap
+// referència fixa: renderUI substitueix l'iframe a cada document nou.
+window.processarDocumentAutoInterpret = function processarDocument(origen) {
+  let iframe = null;
+  if (origen && origen.target && origen.target.tagName === 'IFRAME') {
+    iframe = origen.target;
+  } else if (origen && origen.tagName === 'IFRAME') {
+    iframe = origen;
+  } else {
+    iframe = document.querySelector('iframe');
+  }
+  if (!iframe || !iframe.isConnected) return;
 
-  let iframe = document.querySelector('iframe');
-  if (!iframe) {
-    console.warn('⚠️ Iframe no trobat, reintentant en 1 segon...');
-    setTimeout(inicialitzarAutoInterpret, 1000);
+  let doc;
+  try {
+    doc = iframe.contentDocument || iframe.contentWindow.document;
+  } catch (e) {
+    console.warn('⚠️ No es pot accedir al document de l\'iframe:', e);
+    return;
+  }
+  if (!doc || !doc.body) {
+    console.warn('⚠️ Document iframe encara no està llest');
     return;
   }
 
-  console.log('✅ Iframe trobat!');
+  // Netejar toolbars i marques antigues abans d'afegir-ne de noves
+  doc.querySelectorAll('.toolbar-wrapper-anotar, .toolbar-interpret').forEach(el => el.remove());
+  doc.querySelectorAll('[data-auto-interpret="true"]').forEach(el => el.removeAttribute('data-auto-interpret'));
 
-  // Si ja està inicialitzat, només reprocessar el document
-  if (autoInterpretInicialitzat) {
-    console.log('🔄 Ja inicialitzat, reprocessant document...');
-    if (typeof window.processarDocumentAutoInterpret === 'function') {
-      window.processarDocumentAutoInterpret();
-    }
-    return;
-  }
+  // Esperar el renderitzat complet (més temps si hi ha datatables)
+  let tempsEspera = doc.querySelectorAll('.datatables.html-widget').length > 0 ? 3000 : 1500;
 
-  autoInterpretInicialitzat = true;
-
-  // Variable per evitar múltiples processaments simultanis
-  let processantDocument = false;
-
-  // Funció per processar el document (definir com a variable global per ser accessible)
-  window.processarDocumentAutoInterpret = function processarDocument() {
-    if (processantDocument) {
-      console.log('⏸️ Ja s\'està processant el document, saltant...');
-      return;
-    }
-
-    processantDocument = true;
-
+  // Si arriba una càrrega nova mentre s'espera, es reinicia l'espera (no es salta)
+  clearTimeout(temporitzadorProcessament);
+  temporitzadorProcessament = setTimeout(() => {
+    // L'iframe pot haver estat substituït durant l'espera
+    if (!iframe.isConnected) return;
     try {
-      let doc = iframe.contentDocument || iframe.contentWindow.document;
-
-      if (!doc || !doc.body) {
-        console.warn('⚠️ Document iframe encara no està llest');
-        processantDocument = false;
-        return;
+      let elementsProcessats = afegirToolbarATots(doc);
+      console.log('✅ Toolbars afegits:', elementsProcessats);
+      if (typeof afegirBotonsAPlotly === 'function') {
+        afegirBotonsAPlotly(doc);
       }
-
-      console.log('✓ Iframe carregat, netejant toolbars antics...');
-
-      // NETEJAR COMPLETAMENT abans d'afegir-ne de nous
-
-      // 1. Netejar wrappers de toolbars
-      let wrappersAntics = doc.querySelectorAll('.toolbar-wrapper-anotar');
-      if (wrappersAntics.length > 0) {
-        console.log('🧹 Netejant', wrappersAntics.length, 'wrappers antics...');
-        wrappersAntics.forEach(w => w.remove());
-      }
-
-      // 2. Netejar toolbars solts (per si de cas)
-      let toolbarsAntics = doc.querySelectorAll('.toolbar-interpret');
-      if (toolbarsAntics.length > 0) {
-        console.log('🧹 Netejant', toolbarsAntics.length, 'toolbars solts...');
-        toolbarsAntics.forEach(t => t.remove());
-      }
-
-      // 3. Netejar atributs data-auto-interpret
-      let elementsAmbAtribut = doc.querySelectorAll('[data-auto-interpret="true"]');
-      if (elementsAmbAtribut.length > 0) {
-        console.log('🧹 Netejant', elementsAmbAtribut.length, 'atributs data-auto-interpret...');
-        elementsAmbAtribut.forEach(el => el.removeAttribute('data-auto-interpret'));
-      }
-
-      // Comprovar si hi ha datatables dinàmiques per esperar més
-      let datatableWidgets = doc.querySelectorAll('.datatables.html-widget');
-      let tempsEspera = 1500; // Per defecte 1.5s
-
-      if (datatableWidgets.length > 0) {
-        console.log('⏳ Detectats', datatableWidgets.length, 'widgets datatables, esperant 3s...');
-        tempsEspera = 3000; // Si hi ha datatables, esperar 3s
-      } else {
-        console.log('⏳ Esperant', tempsEspera, 'ms per renderitzat complet...');
-      }
-
-      // ESPERAR que el DOM estigui completament renderitzat (incloent datatables)
-      setTimeout(() => {
-        console.log('✓ Afegint toolbars després de', tempsEspera, 'ms...');
-
-        try {
-          // Afegir toolbars a TOTS els elements
-          let elementsProcessats = afegirToolbarATots(doc);
-          console.log('✅ Toolbars afegits:', elementsProcessats);
-
-          // Plotly (si la funció existeix)
-          if (typeof afegirBotonsAPlotly === 'function') {
-            let plotlyProcessats = afegirBotonsAPlotly(doc);
-            console.log('✅ Toolbars Plotly:', plotlyProcessats);
-          } else {
-            console.log('⚠️ afegirBotonsAPlotly no definida, saltant...');
-          }
-
-          console.log('🎯 Auto-interpretació activada!');
-        } catch (error) {
-          console.error('❌ Error afegint toolbars:', error);
-        } finally {
-          // Alliberar bloqueig
-          processantDocument = false;
-        }
-      }, tempsEspera);
-
-    } catch (e) {
-      console.error('Error processant document:', e);
-      processantDocument = false;
+    } catch (error) {
+      console.error('❌ Error afegint toolbars:', error);
     }
-  }
+  }, tempsEspera);
+};
 
-  // Afegir listener per futurs canvis de document
+// Escoltar les càrregues d'un iframe (només una vegada per iframe)
+function vincularIframe(iframe) {
+  if (iframe.dataset.autoInterpretVinculat === '1') return;
+  iframe.dataset.autoInterpretVinculat = '1';
   iframe.addEventListener('load', window.processarDocumentAutoInterpret);
 
-  // Intentar processar si ja hi ha contingut
+  // Si ja té contingut carregat, processar-lo ara
   try {
     let doc = iframe.contentDocument || iframe.contentWindow.document;
-    if (doc && doc.body && doc.body.children.length > 0) {
-      console.log('✓ Document ja carregat, processant...');
-      window.processarDocumentAutoInterpret();
+    if (doc && doc.readyState === 'complete' && doc.body && doc.body.children.length > 0) {
+      window.processarDocumentAutoInterpret(iframe);
     }
   } catch (e) {
-    // Si no es pot accedir, esperarem l'event load
-    console.log('Esperant event load de l\'iframe...');
+    // S'esperarà l'event 'load'
   }
+}
+
+function inicialitzarAutoInterpret() {
+  // Iframes que ja hi siguin
+  document.querySelectorAll('iframe').forEach(vincularIframe);
+
+  // Iframes nous (cada document pujat en crea un de nou via renderUI)
+  if (!window._observadorIframesAutoInterpret) {
+    window._observadorIframesAutoInterpret = new MutationObserver(mutacions => {
+      mutacions.forEach(m => m.addedNodes.forEach(node => {
+        if (node.nodeType !== 1) return;
+        if (node.tagName === 'IFRAME') vincularIframe(node);
+        node.querySelectorAll && node.querySelectorAll('iframe').forEach(vincularIframe);
+      }));
+    });
+    window._observadorIframesAutoInterpret.observe(document.body, { childList: true, subtree: true });
+  }
+  console.log('🤖 Auto-interpretació inicialitzada');
 }
 
 // ============================================================
