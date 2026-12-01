@@ -8,7 +8,8 @@ interpretar_resultats_ollama(
   text,
   model = "qwen2.5:7b",
   tipus = "general",
-  idioma = "catala"
+  idioma = "catala",
+  max_paraules = 200
 )
 }
 \arguments{
@@ -19,6 +20,8 @@ interpretar_resultats_ollama(
 \item{tipus}{Tipus de dades ("taula", "grafic", "resultats", "general")}
 
 \item{idioma}{Idioma de la interpretació}
+
+\item{max_paraules}{Màxim de paraules de la resposta}
 }
 \value{
 Interpretació detallada

@@ -8,7 +8,54 @@ Compatible amb Adobe Reader i tots els lectors PDF
 import fitz  # PyMuPDF
 import sys
 import json
+import re
+import unicodedata
 from datetime import datetime
+
+
+def _normalitzar_paraula(paraula):
+    """Minúscules, sense accents ni lligadures (ﬁ -> fi), només lletres i xifres"""
+    paraula = unicodedata.normalize("NFKD", paraula)
+    paraula = "".join(c for c in paraula if not unicodedata.combining(c))
+    return re.sub(r"[^\w]", "", paraula.lower())
+
+
+def buscar_paraules(page, text, min_caracters=12):
+    """
+    Cerca tolerant d'un text en una pàgina, paraula per paraula.
+
+    Ignora la puntuació (pics •, cometes...), els guions de partició a final
+    de línia, els espais, les majúscules, els accents i les lligadures. Compara
+    el text de la pàgina concatenat (sense espais) amb el text buscat.
+
+    Returns:
+        list[fitz.Rect]: un rectangle per línia del text trobat (buit si no hi és)
+    """
+    buscat = "".join(_normalitzar_paraula(p) for p in text.split())
+    if len(buscat) < min_caracters:
+        return []
+
+    # Ordre del flux del PDF i ordre de lectura (columnes, taules)
+    for ordenar in (False, True):
+        paraules = page.get_text("words", sort=ordenar)
+        flux = ""
+        index = []  # posició al flux -> paraula
+        for i, w in enumerate(paraules):
+            norm = _normalitzar_paraula(w[4])
+            flux += norm
+            index.extend([i] * len(norm))
+        pos = flux.find(buscat)
+        if pos < 0:
+            continue
+        primera, darrera = index[pos], index[pos + len(buscat) - 1]
+        # Un rectangle per línia (bloc, línia)
+        linies = {}
+        for w in paraules[primera:darrera + 1]:
+            clau = (w[5], w[6])
+            rect = fitz.Rect(w[:4])
+            linies[clau] = linies[clau] | rect if clau in linies else rect
+        return list(linies.values())
+    return []
 
 
 class AnotadorPDF:
@@ -164,44 +211,48 @@ class AnotadorPDF:
             return 0
 
         # Netejar text buscat (treure salts de línia extra, espais múltiples)
-        import re
         text_net = re.sub(r'\s+', ' ', text_a_buscar.strip())
+        paraules = text_net.split(" ")
 
-        for pagina_num in range(len(self.doc)):
-            page = self.doc[pagina_num]
+        # Intents, de més a menys estricte (es fa servir el primer que troba):
+        #   1. cerca exacta de PyMuPDF
+        #   2. cerca tolerant paraula per paraula (puntuació, guions, lligadures...)
+        #   3. cerca tolerant només amb les 5 primeres paraules
+        intents = [
+            ("exacta", lambda page: page.search_for(text_net)),
+            ("tolerant", lambda page: buscar_paraules(page, text_net)),
+        ]
+        if len(paraules) > 5:
+            inici = " ".join(paraules[:5])
+            intents.append(("5 primeres paraules", lambda page: buscar_paraules(page, inici)))
 
-            # Buscar només la primera instància del text
-            instances = []
-            try:
-                # Provar text net (espais normalitzats)
-                instances = page.search_for(text_net)
-
-                # Si no troba, provar text original
-                if not instances:
-                    instances = page.search_for(text_a_buscar)
-
-            except Exception as e:
-                print(f"⚠️ Error buscant a pàgina {pagina_num + 1}: {str(e)}")
-                continue
-
-            # Si trobem alguna instància, afegir NOMÉS 1 anotació i sortir
-            if instances:
-                inst = instances[0]  # Primera instància d'aquesta pàgina
-                print(f"  → Trobat a pàgina {pagina_num + 1}, {len(instances)} coincidències (usant només la 1a)")
-
+        for nom_intent, cercar in intents:
+            for pagina_num in range(len(self.doc)):
+                page = self.doc[pagina_num]
                 try:
-                    # Highlight groc sobre el text
-                    self.afegir_highlight(pagina_num, inst, color=(1, 1, 0))
+                    rects = cercar(page)
+                except Exception as e:
+                    print(f"⚠️ Error buscant a pàgina {pagina_num + 1}: {str(e)}")
+                    continue
+                if not rects:
+                    continue
+
+                print(f"  → Trobat a pàgina {pagina_num + 1} (cerca {nom_intent})")
+                try:
+                    # La cerca exacta pot trobar-lo diverses vegades: només la 1a
+                    if nom_intent == "exacta":
+                        rects = rects[:1]
+                    # Highlight groc sobre el text (una franja per línia)
+                    for rect in rects:
+                        self.afegir_highlight(pagina_num, rect, color=(1, 1, 0))
 
                     # Postit al marge dret FORA del text
-                    page_rect = page.rect
-                    x = page_rect.width - 40  # Més lluny del marge
-                    y = inst.y0 + 5  # Lleugerament més avall
+                    x = page.rect.width - 40
+                    y = rects[0].y0 + 5
                     self.afegir_nota(pagina_num, (x, y), comentari, usuari, icon="Note")
 
                     print(f"✓ 1 anotació afegida")
                     return 1
-
                 except Exception as e:
                     print(f"⚠️ Error: {str(e)}")
                     return 0

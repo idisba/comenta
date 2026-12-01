@@ -4,7 +4,12 @@
 \alias{analitzar_dades_gemini}
 \title{Analitzar dades amb Gemini (anàlisi més profunda)}
 \usage{
-analitzar_dades_gemini(text, context = "", idioma = "catala")
+analitzar_dades_gemini(
+  text,
+  context = "",
+  idioma = "catala",
+  max_paraules = 300
+)
 }
 \arguments{
 \item{text}{Dades a analitzar}
@@ -12,6 +17,8 @@ analitzar_dades_gemini(text, context = "", idioma = "catala")
 \item{context}{Context addicional (opcional)}
 
 \item{idioma}{Idioma de l'anàlisi}
+
+\item{max_paraules}{Màxim de paraules de la resposta}
 }
 \value{
 Anàlisi detallada

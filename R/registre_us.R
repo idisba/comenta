@@ -369,7 +369,7 @@ resum_us <- function(dir = dir_registre(), des_de = NULL) {
 
   # Etiqueta "país / regió"
   etiqueta_regio <- function(x) {
-    ifelse(!nzchar(x$pais), "(sessió sense inici)",
+    ifelse(!nzchar(x$pais), "(sessi\u{00f3} sense inici)",
            ifelse(nzchar(x$regio), paste0(x$pais, " / ", x$regio), x$pais))
   }
 

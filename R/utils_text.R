@@ -28,7 +28,7 @@ limitar_paraules <- function(text, max_paraules) {
     if (n_candidat >= 0.6 * max_paraules) return(trimws(candidat))
   }
 
-  paste0(trimws(retallat), "…")
+  paste0(trimws(retallat), "\u{2026}")
 }
 
 #' Nombre de tokens de sortida per a un límit de paraules

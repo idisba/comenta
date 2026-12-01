@@ -15,11 +15,11 @@ run_colab <- function(port = NULL, launch.browser = TRUE) {
   app_dir <- system.file("colab", package = "Comenta")
 
   if (app_dir == "") {
-    stop("No s'ha trobat l'aplicació. Assegura't que el paquet està instal·lat correctament.")
+    stop("No s'ha trobat l'aplicaci\u{00f3}. Assegura't que el paquet est\u{00e0} instal\u{00b7}lat correctament.")
   }
 
-  message("🚀 Llançant Comenta: Anotació Col·laborativa")
-  message("📂 Directori:", app_dir)
+  message("\U{1f680} Llan\u{00e7}ant Comenta: Anotaci\u{00f3} Col\u{00b7}laborativa")
+  message("\U{1f4c2} Directori:", app_dir)
 
   shiny::runApp(
     appDir = app_dir,
@@ -45,7 +45,7 @@ run_pdf <- function(port = NULL, launch.browser = TRUE) {
   app_dir <- system.file("pdf", package = "Comenta")
 
   if (app_dir == "") {
-    stop("No s'ha trobat l'aplicació. Assegura't que el paquet està instal·lat correctament.")
+    stop("No s'ha trobat l'aplicaci\u{00f3}. Assegura't que el paquet est\u{00e0} instal\u{00b7}lat correctament.")
   }
 
   # Verificar Python i PyMuPDF
@@ -55,14 +55,14 @@ run_pdf <- function(port = NULL, launch.browser = TRUE) {
 
   if (!python_ok) {
     warning(
-      "⚠️ PyMuPDF no detectat. Instal·la'l amb:\n",
+      "\u{26a0}\u{fe0f} PyMuPDF no detectat. Instal\u{00b7}la'l amb:\n",
       "   pip3 install PyMuPDF\n",
-      "L'aplicació pot no funcionar correctament sense PyMuPDF."
+      "L'aplicaci\u{00f3} pot no funcionar correctament sense PyMuPDF."
     )
   }
 
-  message("🚀 Llançant Comenta: Anotació de PDFs")
-  message("📂 Directori:", app_dir)
+  message("\U{1f680} Llan\u{00e7}ant Comenta: Anotaci\u{00f3} de PDFs")
+  message("\U{1f4c2} Directori:", app_dir)
 
   # Copiar script Python (necessari per PyMuPDF)
   python_dir <- system.file("python", package = "Comenta")
@@ -97,11 +97,11 @@ run_grafics <- function(port = NULL, launch.browser = TRUE) {
   app_dir <- system.file("grafics", package = "Comenta")
 
   if (app_dir == "") {
-    stop("No s'ha trobat l'aplicació. Assegura't que el paquet està instal·lat correctament.")
+    stop("No s'ha trobat l'aplicaci\u{00f3}. Assegura't que el paquet est\u{00e0} instal\u{00b7}lat correctament.")
   }
 
-  message("🚀 Llançant Comenta: Anotació de Gràfics")
-  message("📂 Directori:", app_dir)
+  message("\U{1f680} Llan\u{00e7}ant Comenta: Anotaci\u{00f3} de Gr\u{00e0}fics")
+  message("\U{1f4c2} Directori:", app_dir)
 
   shiny::runApp(
     appDir = app_dir,
@@ -127,11 +127,11 @@ run_public <- function(port = NULL, launch.browser = TRUE) {
   app_dir <- system.file("public", package = "Comenta")
 
   if (app_dir == "") {
-    stop("No s'ha trobat l'aplicació. Assegura't que el paquet està instal·lat correctament.")
+    stop("No s'ha trobat l'aplicaci\u{00f3}. Assegura't que el paquet est\u{00e0} instal\u{00b7}lat correctament.")
   }
 
-  message("🚀 Llançant Comenta: Anotació d'HTMLs Públics")
-  message("📂 Directori:", app_dir)
+  message("\U{1f680} Llan\u{00e7}ant Comenta: Anotaci\u{00f3} d'HTMLs P\u{00fa}blics")
+  message("\U{1f4c2} Directori:", app_dir)
 
   shiny::runApp(
     appDir = app_dir,

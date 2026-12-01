@@ -3,46 +3,23 @@
 #' Una sola via per a totes les accions: l'usuari escriu la instrucció i
 #' el sistema hi afegeix un marc fix (rol, idioma i límit de paraules).
 
-# Plantilles editables que la UI insereix al camp d'instrucció
-PLANTILLES_IA <- list(
-  consulta    = "Respon la consulta com a expert, de manera rigorosa i concisa.",
-  resumir     = "Resumeix el contingut en un paràgraf clar i concís, destacant els resultats principals.",
-  interpretar = "Interpreta científicament aquestes dades: valors destacats, patrons, possibles outliers i significat biològic.",
-  analitzar   = "Fes una anàlisi estructurada: 1) descriptiva, 2) anomalies, 3) comparacions, 4) interpretació biològica, 5) limitacions.",
-  recomanar   = "Proposa 2-4 passos següents concrets, aspectes a verificar i validacions o anàlisis addicionals."
-)
-
-# Plantilles en cada idioma de la interfície (ca = PLANTILLES_IA)
-PLANTILLES_IA_I18N <- list(
-  ca = PLANTILLES_IA,
-  es = list(
-    consulta    = "Responde la consulta como experto, de forma rigurosa y concisa.",
-    resumir     = "Resume el contenido en un párrafo claro y conciso, destacando los resultados principales.",
-    interpretar = "Interpreta científicamente estos datos: valores destacados, patrones, posibles outliers y significado biológico.",
-    analitzar   = "Haz un análisis estructurado: 1) descriptivo, 2) anomalías, 3) comparaciones, 4) interpretación biológica, 5) limitaciones.",
-    recomanar   = "Propón 2-4 pasos siguientes concretos, aspectos a verificar y validaciones o análisis adicionales."
-  ),
-  en = list(
-    consulta    = "Answer the query as an expert, rigorously and concisely.",
-    resumir     = "Summarise the content in a clear and concise paragraph, highlighting the main results.",
-    interpretar = "Interpret these data scientifically: notable values, patterns, possible outliers and biological meaning.",
-    analitzar   = "Provide a structured analysis: 1) descriptive, 2) anomalies, 3) comparisons, 4) biological interpretation, 5) limitations.",
-    recomanar   = "Propose 2-4 concrete next steps, aspects to check and additional validations or analyses."
-  )
-)
+# Plantilles editables que la UI insereix al camp d'instrucció: són a
+# inst/i18n/plantilles_ia.json (una llista per idioma, amb les mateixes claus:
+# consulta, resumir, interpretar, analitzar, recomanar)
 
 #' Plantilles de prompts en l'idioma de la interfície
 #'
 #' @param idioma Codi d'idioma (ca, es, en)
 #' @return Llista de plantilles (consulta, resumir, interpretar, analitzar, recomanar)
 plantilles_ia <- function(idioma = "ca") {
-  PLANTILLES_IA_I18N[[idioma]] %||% PLANTILLES_IA
+  totes <- llegir_i18n("plantilles_ia")
+  totes[[idioma]] %||% totes$ca
 }
 
 # Nom de l'idioma per al prompt
 nom_idioma <- function(idioma) {
-  mapa <- list(catala = "català", espanyol = "español", angles = "English")
-  mapa[[idioma]] %||% "català"
+  mapa <- list(catala = "catal\u{00e0}", espanyol = "espa\u{00f1}ol", angles = "English")
+  mapa[[idioma]] %||% "catal\u{00e0}"
 }
 
 #' Detectar si és una consulta lliure (pregunta general, sense document)
@@ -57,7 +34,7 @@ es_consulta <- function(text, instruccio) {
   text <- trimws(text %||% "")
   instruccio <- trimws(instruccio %||% "")
   # La plantilla "consulta" compta en qualsevol idioma
-  plantilles_consulta <- vapply(PLANTILLES_IA_I18N, function(p) p$consulta, character(1))
+  plantilles_consulta <- vapply(llegir_i18n("plantilles_ia"), function(p) p$consulta, character(1))
   text == "" || instruccio == "" || instruccio %in% plantilles_consulta
 }
 
@@ -69,13 +46,13 @@ es_consulta <- function(text, instruccio) {
 #' @return Prompt en format text
 construir_prompt_consulta <- function(pregunta, idioma = "catala", max_paraules = 200) {
   paste0(
-    "Ets un expert en bioinformàtica i recerca sanitària.\n\n",
+    "Ets un expert en bioinform\u{00e0}tica i recerca sanit\u{00e0}ria.\n\n",
     "CONSULTA DE L'USUARI:\n", trimws(pregunta), "\n\n",
     "NORMES:\n",
-    "- Respon NOMÉS en ", nom_idioma(idioma), ".\n",
-    "- Màxim ", max_paraules, " paraules.\n",
-    "- Sigues rigorós: si no n'estàs segur o no hi ha evidència clara, digues-ho.\n",
-    "- No inventis referències, dades ni valors.\n\n",
+    "- Respon NOM\u{00c9}S en ", nom_idioma(idioma), ".\n",
+    "- M\u{00e0}xim ", max_paraules, " paraules.\n",
+    "- Sigues rigor\u{00f3}s: si no n'est\u{00e0}s segur o no hi ha evid\u{00e8}ncia clara, digues-ho.\n",
+    "- No inventis refer\u{00e8}ncies, dades ni valors.\n\n",
     "RESPOSTA:"
   )
 }
@@ -89,12 +66,12 @@ construir_prompt_consulta <- function(pregunta, idioma = "catala", max_paraules 
 #' @return Prompt en format text
 construir_prompt <- function(text, instruccio, idioma = "catala", max_paraules = 200) {
   paste0(
-    "Ets un expert en bioinformàtica i recerca sanitària.\n\n",
-    "INSTRUCCIÓ DE L'USUARI:\n", trimws(instruccio), "\n\n",
+    "Ets un expert en bioinform\u{00e0}tica i recerca sanit\u{00e0}ria.\n\n",
+    "INSTRUCCI\u{00d3} DE L'USUARI:\n", trimws(instruccio), "\n\n",
     "NORMES:\n",
-    "- Respon NOMÉS en ", nom_idioma(idioma), ".\n",
-    "- Màxim ", max_paraules, " paraules.\n",
-    "- Basa't només en el contingut proporcionat; si falta informació, digues-ho.\n\n",
+    "- Respon NOM\u{00c9}S en ", nom_idioma(idioma), ".\n",
+    "- M\u{00e0}xim ", max_paraules, " paraules.\n",
+    "- Basa't nom\u{00e9}s en el contingut proporcionat; si falta informaci\u{00f3}, digues-ho.\n\n",
     "CONTINGUT:\n", text, "\n\n",
     "RESPOSTA:"
   )
@@ -105,14 +82,14 @@ construir_prompt <- function(text, instruccio, idioma = "catala", max_paraules =
 # No inclosos (sense quota gratuïta, error 429): Pro, Gemini 4, Omni, 3.7-flash.
 GEMINI_MODELS_GRATUITS <- list(
   "Flash (qualitat)" = c(
-    "Flash (darrera versió)" = "gemini-flash-latest",
+    "Flash (darrera versi\u{00f3})" = "gemini-flash-latest",
     "Gemini 3.8 Flash"       = "gemini-3.8-flash",
     "Gemini 3.6 Flash"       = "gemini-3.6-flash",
     "Gemini 3.5 Flash"       = "gemini-3.5-flash",
     "Gemini 3 Flash Preview" = "gemini-3-flash-preview"
   ),
-  "Flash-Lite (ràpids)" = c(
-    "Flash-Lite (darrera versió)"  = "gemini-flash-lite-latest",
+  "Flash-Lite (r\u{00e0}pids)" = c(
+    "Flash-Lite (darrera versi\u{00f3})"  = "gemini-flash-lite-latest",
     "Gemini 3.5 Flash-Lite"        = "gemini-3.5-flash-lite",
     "Gemini 3.1 Flash-Lite"        = "gemini-3.1-flash-lite",
     "Gemini 3.1 Flash-Lite Preview" = "gemini-3.1-flash-lite-preview"
@@ -192,7 +169,7 @@ peticio_gemini <- function(model, prompt, max_tokens, temperatura, api_key) {
   textos <- vapply(parts, function(p) if (isTRUE(p$thought)) "" else p$text %||% "", character(1))
   text <- trimws(paste(textos, collapse = ""))
   if (text == "") {
-    return(list(ok = FALSE, codi = codi, error = "Resposta buida (límit de tokens esgotat)"))
+    return(list(ok = FALSE, codi = codi, error = "Resposta buida (l\u{00ed}mit de tokens esgotat)"))
   }
   list(ok = TRUE, codi = codi, text = text)
 }
@@ -200,9 +177,9 @@ peticio_gemini <- function(model, prompt, max_tokens, temperatura, api_key) {
 # Crida a Gemini amb models de recanvi.
 # model: el triat a la UI (es prova primer) o NULL/"auto" per a l'ordre automàtic.
 # Retorna el text amb l'atribut "model" (el que ha respost).
-cridar_gemini <- function(prompt, max_tokens, temperatura = 0.4, model = NULL) {
-  # Clau llegida en temps d'execució (la UI fa Sys.setenv)
-  api_key <- Sys.getenv("GEMINI_API_KEY")
+cridar_gemini <- function(prompt, max_tokens, temperatura = 0.4, model = NULL, api_key = NULL) {
+  # Clau de l'usuari (passada per a cada crida); si no n'hi ha, la del servidor
+  if (is.null(api_key) || api_key == "") api_key <- Sys.getenv("GEMINI_API_KEY")
   if (api_key == "") stop("Gemini API key no configurada")
 
   triat <- if (is.null(model) || model %in% c("", "auto")) "" else model
@@ -227,7 +204,7 @@ cridar_gemini <- function(prompt, max_tokens, temperatura = 0.4, model = NULL) {
 # Crida de baix nivell a Ollama
 cridar_ollama <- function(prompt, model, max_tokens, temperatura = 0.4) {
   if (!ollama_disponible()) {
-    stop("Ollama no està disponible")
+    stop("Ollama no est\u{00e0} disponible")
   }
   body <- list(
     model = model,
@@ -253,15 +230,190 @@ cridar_ollama <- function(prompt, model, max_tokens, temperatura = 0.4) {
   trimws(result$response)
 }
 
-# Enviar un prompt al proveïdor triat
-cridar_ia <- function(prompt, proveidor, model = NULL, max_tokens, temperatura = 0.4) {
+# --- Claude (Anthropic) -----------------------------------------------------
+# R no té SDK oficial d'Anthropic: crida HTTP directa a la Messages API.
+
+CLAUDE_ENDPOINT <- "https://api.anthropic.com/v1/messages"
+CLAUDE_VERSIO_API <- "2026-10-21"
+
+# Models de Claude que es poden triar a la UI (nom = etiqueta)
+CLAUDE_MODELS <- c(
+  "Claude Opus 5.5" = "claude-opus-5-5",
+  "Claude Sonnet 5.5" = "claude-sonnet-5-5",
+  "Claude Haiku 5.5" = "claude-haiku-5-5"
+)
+
+#' Crida a Claude (Anthropic Messages API)
+#'
+#' Fa servir la clau de l'usuari. No s'envia temperatura: la versió
+#' 2026-10-21 de l'API la rebutja. En els models que ho admeten s'activen els
+#' models de recanvi del servidor (si el model triat declina la petició).
+#'
+#' @param prompt Text del prompt
+#' @param max_tokens Tokens de sortida desitjats
+#' @param model Model de Claude (vegeu CLAUDE_MODELS)
+#' @param api_key Clau de l'API d'Anthropic de l'usuari
+#' @return Text amb l'atribut "model" (el model que ha respost)
+cridar_claude <- function(prompt, max_tokens, model = NULL, api_key = NULL) {
+  if (is.null(api_key) || api_key == "") stop("Falta la clau de l'API de Claude")
+  model <- if (is.null(model) || model == "") "claude-opus-5-5" else model
+
+  body <- list(
+    model = model,
+    # El raonament intern també compta: marge ampli perquè no es talli
+    max_tokens = as.integer(max(16000, max_tokens)),
+    messages = list(list(role = "user", content = prompt))
+  )
+  capcaleres <- c(
+    `x-api-key` = api_key,
+    `anthropic-version` = CLAUDE_VERSIO_API
+  )
+  # Recanvi automàtic al servidor si el model declina (no disponible a Haiku)
+  if (model %in% c("claude-opus-5-5", "claude-sonnet-5-5")) {
+    body$fallbacks <- "default"
+    capcaleres <- c(capcaleres, `anthropic-beta` = "server-side-fallback-2026-07-01")
+  }
+
+  response <- tryCatch(
+    httr::POST(
+      CLAUDE_ENDPOINT,
+      body = jsonlite::toJSON(body, auto_unbox = TRUE),
+      httr::add_headers(.headers = capcaleres),
+      httr::content_type_json(),
+      encode = "raw",
+      httr::timeout(180)
+    ),
+    error = function(e) stop("Sense resposta de Claude: ", conditionMessage(e))
+  )
+  codi <- httr::status_code(response)
+  contingut <- httr::content(response, "text", encoding = "UTF-8")
+  if (codi != 200) {
+    missatge <- tryCatch(jsonlite::fromJSON(contingut)$error$message, error = function(e) contingut)
+    stop("Error de Claude (", codi, "): ", missatge)
+  }
+
+  result <- jsonlite::fromJSON(contingut, simplifyVector = FALSE)
+  if (identical(result$stop_reason, "refusal")) {
+    stop("Claude ha declinat la petici\u{00f3}")
+  }
+  # Només els blocs de text (els de raonament intern no es mostren)
+  textos <- vapply(result$content, function(b) if (identical(b$type, "text")) b$text %||% "" else "",
+                   character(1))
+  text <- trimws(paste(textos, collapse = ""))
+  if (text == "") stop("Claude ha retornat una resposta buida")
+  structure(text, model = result$model %||% model)
+}
+
+# --- OpenAI i serveis compatibles (Groq, OpenRouter, Mistral, DeepSeek...) ----
+
+OPENAI_URL_BASE <- "https://api.openai.com/v1"
+
+# Serveis amb API compatible amb OpenAI (nom = URL base)
+SERVEIS_COMPATIBLES <- c(
+  "Groq" = "https://api.groq.com/openai/v1",
+  "OpenRouter" = "https://openrouter.ai/api/v1",
+  "Mistral" = "https://api.mistral.ai/v1",
+  "DeepSeek" = "https://api.deepseek.com/v1",
+  "Grok (xAI)" = "https://api.x.ai/v1"
+)
+
+# Missatge d'error d'una resposta JSON (cada servei el posa en un lloc diferent)
+missatge_error_api <- function(contingut) {
+  dades <- tryCatch(jsonlite::fromJSON(contingut, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(dades)) return(contingut)
+  # error pot ser un objecte (OpenAI, Groq) o directament un text (xAI)
+  error <- dades$error
+  missatge <- (if (is.list(error)) error$message) %||% (if (is.character(error)) error) %||%
+    dades$message %||% dades$detail
+  if (is.character(missatge) && length(missatge) == 1) missatge else contingut
+}
+
+#' Crida a una API compatible amb OpenAI (Chat Completions)
+#'
+#' Serveix per a OpenAI i per als serveis de SERVEIS_COMPATIBLES. No s'envia
+#' temperatura (els models de raonament la rebutgen).
+#'
+#' @param prompt Text del prompt
+#' @param max_tokens Tokens de sortida desitjats
+#' @param model Identificador del model del servei
+#' @param api_key Clau de l'API de l'usuari
+#' @param url_base URL base de l'API (per defecte, OpenAI)
+#' @return Text amb l'atribut "model"
+cridar_openai <- function(prompt, max_tokens, model, api_key, url_base = OPENAI_URL_BASE) {
+  if (is.null(api_key) || api_key == "") stop("Falta la clau de l'API")
+  if (is.null(model) || model == "") stop("Falta el model")
+  url_base <- sub("/+$", "", url_base %||% OPENAI_URL_BASE)
+
+  body <- list(model = model, messages = list(list(role = "user", content = prompt)))
+  if (url_base == OPENAI_URL_BASE) {
+    # OpenAI: els models de raonament gasten tokens interns, cal marge
+    body$max_completion_tokens <- as.integer(max(4000, max_tokens * 4))
+  } else {
+    body$max_tokens <- as.integer(max(1000, max_tokens * 2))
+  }
+
+  response <- tryCatch(
+    httr::POST(
+      paste0(url_base, "/chat/completions"),
+      body = jsonlite::toJSON(body, auto_unbox = TRUE),
+      httr::add_headers(Authorization = paste("Bearer", api_key)),
+      httr::content_type_json(),
+      encode = "raw",
+      httr::timeout(180)
+    ),
+    error = function(e) stop("Sense resposta del servei: ", conditionMessage(e))
+  )
+  codi <- httr::status_code(response)
+  contingut <- httr::content(response, "text", encoding = "UTF-8")
+  if (codi != 200) {
+    stop("Error del servei (", codi, "): ", missatge_error_api(contingut))
+  }
+  result <- jsonlite::fromJSON(contingut, simplifyVector = FALSE)
+  text <- trimws(result$choices[[1]]$message$content %||% "")
+  if (text == "") stop("El servei ha retornat una resposta buida")
+  structure(text, model = result$model %||% model)
+}
+
+#' Models disponibles en una API compatible amb OpenAI
+#'
+#' @param api_key Clau de l'API de l'usuari
+#' @param url_base URL base de l'API
+#' @return Vector d'identificadors de model, ordenat
+llistar_models_openai <- function(api_key, url_base = OPENAI_URL_BASE) {
+  url_base <- sub("/+$", "", url_base %||% OPENAI_URL_BASE)
+  response <- httr::GET(paste0(url_base, "/models"),
+                        httr::add_headers(Authorization = paste("Bearer", api_key)),
+                        httr::timeout(20))
+  contingut <- httr::content(response, "text", encoding = "UTF-8")
+  if (httr::status_code(response) != 200) {
+    stop("Error (", httr::status_code(response), "): ", missatge_error_api(contingut))
+  }
+  dades <- jsonlite::fromJSON(contingut, simplifyVector = FALSE)$data
+  sort(unique(vapply(dades, function(m) m$id %||% "", character(1))))
+}
+
+#' Enviar un prompt al proveïdor triat
+#'
+#' @param prompt Text del prompt
+#' @param proveidor "gemini", "claude", "openai", "compatible" o "ollama"
+#' @param model Model del proveïdor (NULL o "auto" = per defecte)
+#' @param max_tokens Tokens de sortida desitjats
+#' @param temperatura Temperatura (només Gemini i Ollama)
+#' @param clau Clau de l'API de l'usuari
+#' @param url_base URL base (proveïdor "compatible")
+#' @return Text amb l'atribut "model"
+cridar_ia <- function(prompt, proveidor, model = NULL, max_tokens, temperatura = 0.4,
+                      clau = NULL, url_base = NULL) {
   switch(proveidor,
-    gemini = cridar_gemini(prompt, max_tokens, temperatura, model),
+    gemini = cridar_gemini(prompt, max_tokens, temperatura, model, api_key = clau),
+    claude = cridar_claude(prompt, max_tokens, model, api_key = clau),
+    openai = cridar_openai(prompt, max_tokens, model, api_key = clau),
+    compatible = cridar_openai(prompt, max_tokens, model, api_key = clau, url_base = url_base),
     ollama = structure(
       cridar_ollama(prompt, model %||% "qwen2.5:7b", max_tokens, temperatura),
       model = model %||% "qwen2.5:7b"
     ),
-    stop("Proveïdor IA no reconegut: ", proveidor)
+    stop("Prove\u{00ef}dor IA no reconegut: ", proveidor)
   )
 }
 
@@ -273,9 +425,11 @@ cridar_ia <- function(prompt, proveidor, model = NULL, max_tokens, temperatura =
 #' @param model Model d'Ollama o de Gemini ("auto" o NULL = automàtic)
 #' @param idioma Idioma de la resposta
 #' @param max_paraules Límit de paraules (s'aplica també retallant)
+#' @param clau Clau de l'API de l'usuari
+#' @param url_base URL base (proveïdor "compatible")
 #' @return Text de resposta
 consulta_ia <- function(text, instruccio, proveidor, model = NULL,
-                        idioma = "catala", max_paraules = 200) {
+                        idioma = "catala", max_paraules = 200, clau = NULL, url_base = NULL) {
   text <- trimws(text %||% "")
   instruccio <- trimws(instruccio %||% "")
   if (text == "" && instruccio == "") {
@@ -289,7 +443,8 @@ consulta_ia <- function(text, instruccio, proveidor, model = NULL,
   } else {
     prompt <- construir_prompt(text, instruccio, idioma, max_paraules)
   }
-  resposta <- cridar_ia(prompt, proveidor, model, tokens_per_paraules(max_paraules))
+  resposta <- cridar_ia(prompt, proveidor, model, tokens_per_paraules(max_paraules),
+                        clau = clau, url_base = url_base)
   # Retallar conservant quin model ha respost
   structure(limitar_paraules(as.character(resposta), max_paraules), model = attr(resposta, "model"))
 }
@@ -300,16 +455,20 @@ consulta_ia <- function(text, instruccio, proveidor, model = NULL,
 #' @param proveidor "gemini" o "ollama"
 #' @param model Model d'Ollama
 #' @param idioma_desti Idioma de destinació
+#' @param clau Clau de l'API de l'usuari
+#' @param url_base URL base (proveïdor "compatible")
 #' @return Text traduït
-traduir_ia <- function(text, proveidor, model = NULL, idioma_desti = "catala") {
+traduir_ia <- function(text, proveidor, model = NULL, idioma_desti = "catala",
+                       clau = NULL, url_base = NULL) {
   if (nchar(trimws(text)) < 2) stop("No hi ha text per traduir")
   prompt <- paste0(
-    "Tradueix el text següent a ", nom_idioma(idioma_desti), ".\n",
-    "Conserva la terminologia científica, els noms de gens, fàrmacs i unitats, ",
-    "i el format (llistes, salts de línia). Retorna NOMÉS la traducció.\n\n",
+    "Tradueix el text seg\u{00fc}ent a ", nom_idioma(idioma_desti), ".\n",
+    "Conserva la terminologia cient\u{00ed}fica, els noms de gens, f\u{00e0}rmacs i unitats, ",
+    "i el format (llistes, salts de l\u{00ed}nia). Retorna NOM\u{00c9}S la traducci\u{00f3}.\n\n",
     "TEXT:\n", text
   )
   # Tokens suficients: traducció ~ mateixa longitud que l'original
   max_tokens <- max(256, ceiling(nchar(text) / 2))
-  cridar_ia(prompt, proveidor, model, max_tokens, temperatura = 0.2)
+  cridar_ia(prompt, proveidor, model, max_tokens, temperatura = 0.2,
+            clau = clau, url_base = url_base)
 }

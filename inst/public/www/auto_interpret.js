@@ -42,8 +42,6 @@ window.processarDocumentAutoInterpret = function processarDocument(origen) {
     iframe = document.querySelector('iframe');
   }
   if (!iframe || !iframe.isConnected) return;
-  // El visor PDF té la seva pròpia barra de selecció
-  if (iframe.id === 'pdf_viewer') return;
 
   let doc;
   try {

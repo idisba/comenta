@@ -1,0 +1,23 @@
+{
+  "ca": {
+    "consulta": "Respon la consulta com a expert, de manera rigorosa i concisa.",
+    "resumir": "Resumeix el contingut en un paràgraf clar i concís, destacant els resultats principals.",
+    "interpretar": "Interpreta científicament aquestes dades: valors destacats, patrons, possibles outliers i significat biològic.",
+    "analitzar": "Fes una anàlisi estructurada: 1) descriptiva, 2) anomalies, 3) comparacions, 4) interpretació biològica, 5) limitacions.",
+    "recomanar": "Proposa 2-4 passos següents concrets, aspectes a verificar i validacions o anàlisis addicionals."
+  },
+  "es": {
+    "consulta": "Responde la consulta como experto, de forma rigurosa y concisa.",
+    "resumir": "Resume el contenido en un párrafo claro y conciso, destacando los resultados principales.",
+    "interpretar": "Interpreta científicamente estos datos: valores destacados, patrones, posibles outliers y significado biológico.",
+    "analitzar": "Haz un análisis estructurado: 1) descriptivo, 2) anomalías, 3) comparaciones, 4) interpretación biológica, 5) limitaciones.",
+    "recomanar": "Propón 2-4 pasos siguientes concretos, aspectos a verificar y validaciones o análisis adicionales."
+  },
+  "en": {
+    "consulta": "Answer the query as an expert, rigorously and concisely.",
+    "resumir": "Summarise the content in a clear and concise paragraph, highlighting the main results.",
+    "interpretar": "Interpret these data scientifically: notable values, patterns, possible outliers and biological meaning.",
+    "analitzar": "Provide a structured analysis: 1) descriptive, 2) anomalies, 3) comparisons, 4) biological interpretation, 5) limitations.",
+    "recomanar": "Propose 2-4 concrete next steps, aspects to check and additional validations or analyses."
+  }
+}

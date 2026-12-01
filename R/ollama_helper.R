@@ -66,26 +66,26 @@ ollama_llistar_models <- function() {
 resumir_text_ollama <- function(text, model = "qwen2.5:7b", max_paraules = 200, idioma = "catala") {
 
   if (!ollama_disponible()) {
-    stop("Ollama no està disponible. Verifica que el servei està executant-se.")
+    stop("Ollama no est\u{00e0} disponible. Verifica que el servei est\u{00e0} executant-se.")
   }
 
   if (nchar(text) < 100) {
-    stop("Text massa curt per resumir (mínim 100 caràcters)")
+    stop("Text massa curt per resumir (m\u{00ed}nim 100 car\u{00e0}cters)")
   }
 
   # Construir prompt segons idioma
   idioma_map <- list(
-    catala = "català",
-    espanyol = "español",
+    catala = "catal\u{00e0}",
+    espanyol = "espa\u{00f1}ol",
     angles = "English"
   )
 
-  idioma_text <- idioma_map[[idioma]] %||% "català"
+  idioma_text <- idioma_map[[idioma]] %||% "catal\u{00e0}"
 
   prompt <- paste0(
-    "Resumeix aquest fragment científic en màxim ", max_paraules, " paraules.\n",
-    "IMPORTANT: Respon NOMÉS en ", idioma_text, ".\n",
-    "Format: Paràgraf únic, clar i concís.\n\n",
+    "Resumeix aquest fragment cient\u{00ed}fic en m\u{00e0}xim ", max_paraules, " paraules.\n",
+    "IMPORTANT: Respon NOM\u{00c9}S en ", idioma_text, ".\n",
+    "Format: Par\u{00e0}graf \u{00fa}nic, clar i conc\u{00ed}s.\n\n",
     "TEXT A RESUMIR:\n", text, "\n\n",
     "RESUM:"
   )
@@ -114,7 +114,7 @@ resumir_text_ollama <- function(text, model = "qwen2.5:7b", max_paraules = 200, 
       httr::timeout(120)  # Ollama pot trigar
     )
   }, error = function(e) {
-    stop(paste("Error de connexió amb Ollama:", e$message))
+    stop(paste("Error de connexi\u{00f3} amb Ollama:", e$message))
   })
 
   # Comprovar status
@@ -145,11 +145,12 @@ resumir_text_ollama <- function(text, model = "qwen2.5:7b", max_paraules = 200, 
 #' @param model Model d'Ollama a usar
 #' @param tipus Tipus de dades ("taula", "grafic", "resultats", "general")
 #' @param idioma Idioma de la interpretació
+#' @param max_paraules Màxim de paraules de la resposta
 #' @return Interpretació detallada
 interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "general", idioma = "catala", max_paraules = 200) {
 
   if (!ollama_disponible()) {
-    stop("Ollama no està disponible")
+    stop("Ollama no est\u{00e0} disponible")
   }
 
   if (nchar(text) < 20) {
@@ -157,28 +158,28 @@ interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "ge
   }
 
   idioma_map <- list(
-    catala = "català",
-    espanyol = "español",
+    catala = "catal\u{00e0}",
+    espanyol = "espa\u{00f1}ol",
     angles = "English"
   )
-  idioma_text <- idioma_map[[idioma]] %||% "català"
+  idioma_text <- idioma_map[[idioma]] %||% "catal\u{00e0}"
 
   tipus_prompts <- list(
-    taula = "Analitza aquesta taula de resultats científics. Identifica valors destacats, patrons, possibles problemes i significat biològic.",
-    grafic = "Interpreta aquest gràfic. Identifica el patró general, punts destacats, implicacions científiques i possibles explicacions.",
-    resultats = "Interpreta aquests resultats científics. Identifica resultats clau, significació estadística i biològica, i implicacions.",
-    general = "Interpreta científicament aquestes dades. Identifica aspectes clau i significat."
+    taula = "Analitza aquesta taula de resultats cient\u{00ed}fics. Identifica valors destacats, patrons, possibles problemes i significat biol\u{00f2}gic.",
+    grafic = "Interpreta aquest gr\u{00e0}fic. Identifica el patr\u{00f3} general, punts destacats, implicacions cient\u{00ed}fiques i possibles explicacions.",
+    resultats = "Interpreta aquests resultats cient\u{00ed}fics. Identifica resultats clau, significaci\u{00f3} estad\u{00ed}stica i biol\u{00f2}gica, i implicacions.",
+    general = "Interpreta cient\u{00ed}ficament aquestes dades. Identifica aspectes clau i significat."
   )
 
   prompt_base <- tipus_prompts[[tipus]] %||% tipus_prompts[["general"]]
 
   prompt <- paste0(
-    "Ets un expert bioinformàtic. ", prompt_base, "\n\n",
+    "Ets un expert bioinform\u{00e0}tic. ", prompt_base, "\n\n",
     "IMPORTANT: Respon en ", idioma_text, ".\n",
-    "Usa emojis: ✅ (positiu), ⚠️ (atenció), 📊 (dades), 🔬 (científic), 💡 (recomanació).\n",
-    "Màxim ", max_paraules, " paraules, concís i precís.\n\n",
+    "Usa emojis: \u{2705} (positiu), \u{26a0}\u{fe0f} (atenci\u{00f3}), \U{1f4ca} (dades), \U{1f52c} (cient\u{00ed}fic), \U{1f4a1} (recomanaci\u{00f3}).\n",
+    "M\u{00e0}xim ", max_paraules, " paraules, conc\u{00ed}s i prec\u{00ed}s.\n\n",
     "DADES:\n", text, "\n\n",
-    "INTERPRETACIÓ:"
+    "INTERPRETACI\u{00d3}:"
   )
 
   url <- paste0(OLLAMA_ENDPOINT, "/api/generate")
@@ -219,11 +220,12 @@ interpretar_resultats_ollama <- function(text, model = "qwen2.5:7b", tipus = "ge
 #' @param model Model d'Ollama
 #' @param context Context addicional
 #' @param idioma Idioma
+#' @param max_paraules Màxim de paraules de la resposta
 #' @return Anàlisi detallada
 analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idioma = "catala", max_paraules = 300) {
 
   if (!ollama_disponible()) {
-    stop("Ollama no està disponible")
+    stop("Ollama no est\u{00e0} disponible")
   }
 
   if (nchar(text) < 20) {
@@ -231,25 +233,25 @@ analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idi
   }
 
   idioma_map <- list(
-    catala = "català",
-    espanyol = "español",
+    catala = "catal\u{00e0}",
+    espanyol = "espa\u{00f1}ol",
     angles = "English"
   )
-  idioma_text <- idioma_map[[idioma]] %||% "català"
+  idioma_text <- idioma_map[[idioma]] %||% "catal\u{00e0}"
 
   context_text <- if (context != "") paste0("\nCONTEXT: ", context) else ""
 
   prompt <- paste0(
-    "Ets un bioinformàtic expert. Analitza aquestes dades:\n\n",
-    "1. 📊 Resum dades principals\n",
-    "2. 🔍 Anomalies o outliers\n",
-    "3. 📈 Comparacions\n",
-    "4. 🔬 Interpretació biològica\n",
-    "5. ⚠️ Possibles problemes\n\n",
-    "Respon en ", idioma_text, ". Màxim ", max_paraules, " paraules.\n",
+    "Ets un bioinform\u{00e0}tic expert. Analitza aquestes dades:\n\n",
+    "1. \U{1f4ca} Resum dades principals\n",
+    "2. \U{1f50d} Anomalies o outliers\n",
+    "3. \U{1f4c8} Comparacions\n",
+    "4. \U{1f52c} Interpretaci\u{00f3} biol\u{00f2}gica\n",
+    "5. \u{26a0}\u{fe0f} Possibles problemes\n\n",
+    "Respon en ", idioma_text, ". M\u{00e0}xim ", max_paraules, " paraules.\n",
     context_text, "\n\n",
     "DADES:\n", text, "\n\n",
-    "ANÀLISI:"
+    "AN\u{00c0}LISI:"
   )
 
   url <- paste0(OLLAMA_ENDPOINT, "/api/generate")
@@ -289,11 +291,12 @@ analitzar_dades_ollama <- function(text, model = "qwen2.5:7b", context = "", idi
 #' @param text Resultats a analitzar
 #' @param model Model d'Ollama
 #' @param idioma Idioma
+#' @param max_paraules Màxim de paraules de la resposta
 #' @return Recomanacions
 recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala", max_paraules = 250) {
 
   if (!ollama_disponible()) {
-    stop("Ollama no està disponible")
+    stop("Ollama no est\u{00e0} disponible")
   }
 
   if (nchar(text) < 20) {
@@ -301,19 +304,19 @@ recomanacions_ollama <- function(text, model = "qwen2.5:7b", idioma = "catala", 
   }
 
   idioma_map <- list(
-    catala = "català",
-    espanyol = "español",
+    catala = "catal\u{00e0}",
+    espanyol = "espa\u{00f1}ol",
     angles = "English"
   )
-  idioma_text <- idioma_map[[idioma]] %||% "català"
+  idioma_text <- idioma_map[[idioma]] %||% "catal\u{00e0}"
 
   prompt <- paste0(
-    "Ets un assessor bioinformàtic. Basant-te en aquests resultats, proporciona recomanacions:\n\n",
-    "1. 💡 Pròxims passos (2-4 accions concretes)\n",
-    "2. ⚠️ Aspectes a verificar\n",
-    "3. 🔬 Anàlisis addicionals suggerides\n",
-    "4. 📋 Consideracions pràctiques\n\n",
-    "Respon en ", idioma_text, ". Sigues concret i accionable. Màxim ", max_paraules, " paraules.\n\n",
+    "Ets un assessor bioinform\u{00e0}tic. Basant-te en aquests resultats, proporciona recomanacions:\n\n",
+    "1. \U{1f4a1} Pr\u{00f2}xims passos (2-4 accions concretes)\n",
+    "2. \u{26a0}\u{fe0f} Aspectes a verificar\n",
+    "3. \U{1f52c} An\u{00e0}lisis addicionals suggerides\n",
+    "4. \U{1f4cb} Consideracions pr\u{00e0}ctiques\n\n",
+    "Respon en ", idioma_text, ". Sigues concret i accionable. M\u{00e0}xim ", max_paraules, " paraules.\n\n",
     "RESULTATS:\n", text, "\n\n",
     "RECOMANACIONS:"
   )
@@ -359,26 +362,26 @@ ollama_info <- function() {
 
     if (length(models) > 0) {
       return(paste0(
-        "✅ Ollama disponible\n",
+        "\u{2705} Ollama disponible\n",
         "Endpoint: ", OLLAMA_ENDPOINT, "\n",
-        "Models instal·lats: ", length(models), "\n",
+        "Models instal\u{00b7}lats: ", length(models), "\n",
         "Models: ", paste(head(models, 5), collapse = ", "),
         if(length(models) > 5) "..." else "", "\n",
-        "Cost: 0€ (100% local)\n",
+        "Cost: 0\u{20ac} (100% local)\n",
         "Privacitat: Total (no surt del servidor)"
       ))
     } else {
       return(paste0(
-        "⚠️ Ollama disponible però sense models\n",
-        "Instal·la un model:\n",
+        "\u{26a0}\u{fe0f} Ollama disponible per\u{00f2} sense models\n",
+        "Instal\u{00b7}la un model:\n",
         "  ollama pull qwen2.5:7b\n",
         "  ollama pull mistral:latest"
       ))
     }
   } else {
     return(paste0(
-      "❌ Ollama NO disponible\n\n",
-      "Verifica que el servei està executant-se:\n",
+      "\u{274c} Ollama NO disponible\n\n",
+      "Verifica que el servei est\u{00e0} executant-se:\n",
       "  sudo systemctl status ollama\n",
       "O inicia'l:\n",
       "  ollama serve"

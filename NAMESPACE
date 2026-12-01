@@ -1,6 +1,7 @@
 exportPattern("^[[:alpha:]]+")
 import(shiny)
-import(bs4Dash)
+importFrom(bs4Dash, dashboardPage)
+importFrom(utils, head)
 importFrom(DT, DTOutput, renderDT, datatable)
 importFrom(jsonlite, toJSON, fromJSON)
 importFrom(httr, POST, content, add_headers)

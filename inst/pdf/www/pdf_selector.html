@@ -71,6 +71,7 @@
     <span class="espai"></span>
     <span id="info-pagina"></span>
     <span class="espai"></span>
+    <button id="pantalla-completa">⛶</button>
     <a id="obrir-nav" target="_blank" rel="noopener">↗</a>
   </div>
   <div id="contenidor">
@@ -88,6 +89,7 @@
     pdf_carregant: '⏳ Carregant PDF...', pdf_error: '❌ Error carregant PDF',
     pdf_sense: "No s'ha especificat cap PDF", pdf_zoom_menys: 'Reduir', pdf_zoom_mes: 'Ampliar',
     pdf_ajustar: "Ajustar a l'amplada", pdf_obrir_nav: 'Obrir al navegador',
+    pdf_pantalla_completa: 'Pantalla completa',
     sel_analitzar: 'Analitzar', sel_resumir: 'Resumir', sel_traduir: 'Traduir',
     sel_comentar: 'Comentar', sel_omplir: 'Copiar a «Text a buscar»'
   };
@@ -114,6 +116,15 @@
   const enllacObrir = document.getElementById('obrir-nav');
   enllacObrir.textContent = '↗ ' + tr('pdf_obrir_nav');
   if (fitxer) enllacObrir.href = fitxer;
+
+  // Pantalla completa (Esc per sortir); en canviar la mida es reajusta l'amplada
+  const botoPantalla = document.getElementById('pantalla-completa');
+  botoPantalla.title = tr('pdf_pantalla_completa');
+  botoPantalla.textContent = '⛶ ' + tr('pdf_pantalla_completa');
+  botoPantalla.onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(e => console.warn(e));
+  };
 
   let pdfDoc = null;
   let escala = null;          // null = ajustar a l'amplada

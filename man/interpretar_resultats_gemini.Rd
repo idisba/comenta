@@ -4,7 +4,12 @@
 \alias{interpretar_resultats_gemini}
 \title{Interpretar resultats científics amb Gemini}
 \usage{
-interpretar_resultats_gemini(text, tipus = "general", idioma = "catala")
+interpretar_resultats_gemini(
+  text,
+  tipus = "general",
+  idioma = "catala",
+  max_paraules = 200
+)
 }
 \arguments{
 \item{text}{Text o dades a interpretar (taula, resultats, gràfic)}
@@ -12,6 +17,8 @@ interpretar_resultats_gemini(text, tipus = "general", idioma = "catala")
 \item{tipus}{Tipus de dades ("taula", "grafic", "resultats", "general")}
 
 \item{idioma}{Idioma de la interpretació}
+
+\item{max_paraules}{Màxim de paraules de la resposta}
 }
 \value{
 Interpretació detallada

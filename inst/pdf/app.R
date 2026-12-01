@@ -53,9 +53,6 @@ tryCatch({
   missatge_error <<- e$message
 })
 
-# Estil comú dels enllaços de plantilles IA
-ESTIL_PLANTILLA <- "color: white; font-size: 11px; white-space: nowrap;"
-
 # ============================================================
 # UI (funció de l'idioma: ca, es, en)
 # ============================================================
@@ -86,162 +83,76 @@ ui_pagina <- function(idioma) {
     )
   ),
   sidebar = dashboardSidebar(
-    tags$div(style = "padding: 20px 15px;",
+    tags$div(style = "padding: 15px 12px;",
       selector_idioma(idioma),
+      # Estat de la IA: obre la finestra de configuració
+      boto_config_ia(),
 
-      # Funcionalitats
-      tags$div(
-        style = "background: rgba(76, 175, 80, 0.15); padding: 12px; border-radius: 6px; border-left: 4px solid #4CAF50; margin-bottom: 15px;",
-        tags$div(style = "color: white; font-size: 12px; font-weight: 600; margin-bottom: 6px;", tx("p_func_titol")),
-        tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; line-height: 1.4;",
-          HTML(tx("p_func_text"))
-        )
+      # Informació general (plegada)
+      seccio_lateral(
+        NULL, tx("sec_info"), obert = FALSE, classe = "info",
+        tags$div(class = "ajuda-lateral", tags$strong(tx("p_func_titol")), tags$br(), HTML(tx("p_func_text")))
       ),
 
-      # Nom usuari
-      textInput("nom_usuari", tx("nom_usuari")),
-
-      hr(),
-
-      # Pujar PDFs (un o diversos)
-      tags$div(style = "margin-bottom: 10px;",
-        tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 5px; display: block;", tx("p_puja")),
+      # 1. Documents
+      seccio_lateral(
+        1, tx("sec_documents"),
         fileInput("pujar_pdf", NULL, accept = c("application/pdf", ".pdf"),
                   multiple = TRUE,
                   buttonLabel = tx("p_puja_boto"),
                   placeholder = tx("puja_cap")),
-        tags$div(
-          style = "color: rgba(255,255,255,0.8); font-size: 10px; margin-top: -10px; padding: 5px 0;",
-          tx("p_puja_consell")
-        )
+        tags$div(class = "ajuda-lateral", style = "margin-top: -10px;", tx("p_puja_consell"))
       ),
 
-      # Cerca en tots els PDFs carregats
-      ui_cerca(tx),
-
-      hr(),
-
-      # Anotació
-      tags$label(style = "color: white; font-weight: 500; font-size: 13px;", tx("p_nova")),
-
-      tags$div(style = "position: relative;",
-        textAreaInput("text_buscar", tx("p_text_buscar"),
-                     height = "70px",
-                     placeholder = tx("p_text_buscar_ph")),
-
-        # Botons de cerca ràpida
+      # 2. Anotar: text del PDF + comentari
+      seccio_lateral(
+        2, tx("sec_anotar"),
+        tags$div(class = "ajuda-lateral", tx("p_anotar_ajuda")),
+        textAreaInput("text_buscar", tx("p_text_buscar"), height = "70px",
+                      placeholder = tx("p_text_buscar_ph")),
+        # Cerca ràpida del "Text a buscar" en bases de dades (R/ui_lateral.R)
         tags$div(style = "margin-top: -10px; margin-bottom: 10px;",
-          actionButton("cerca_pubmed", "📚 PubMed",
-                      class = "btn-info btn-xs",
-                      style = "font-size: 10px; padding: 2px 8px; margin-right: 5px;"),
-          actionButton("cerca_ncbi_gene", "🧬 NCBI Gene",
-                      class = "btn-info btn-xs",
-                      style = "font-size: 10px; padding: 2px 8px; margin-right: 5px;"),
-          actionButton("cerca_uniprot", "🔬 UniProt",
-                      class = "btn-info btn-xs",
-                      style = "font-size: 10px; padding: 2px 8px;")
-        )
+          ui_bases_dades(tx, idioma, camp = "text_buscar")
+        ),
+        textAreaInput("comentari", tx("p_comentari"), height = "70px",
+                      placeholder = tx("p_comentari_ph")),
+        actionButton("afegir", tx("p_afegir"), class = "btn-primary",
+                     style = "width: 100%;")
       ),
 
-      textAreaInput("comentari", tx("p_comentari"),
-                   height = "70px",
-                   placeholder = tx("p_comentari_ph")),
-
-      # === Secció IA (instruccions lliures, igual que l'app pública) ===
-      tags$div(
-        style = "background: rgba(156, 39, 176, 0.2); padding: 12px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #9c27b0;",
-        tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;",
-          tags$label(style = "color: white; font-weight: 600; font-size: 13px; margin: 0;", tx("ia_titol")),
-          actionButton("toggle_ia_config", "⚙️", class = "btn-xs",
-                      style = "background: rgba(255,255,255,0.3); border: none; color: white; padding: 4px 8px; border-radius: 4px;")
-        ),
-        conditionalPanel(
-          condition = "input.toggle_ia_config % 2 == 1",
-          selectInput("ia_model", tx("ia_model"),
-                     choices = setNames(c("", "gemini", "ollama"),
-                                        c(tx("ia_selecciona"), "Gemini Flash (Google)", "Ollama Local")),
-                     selectize = FALSE),
-          conditionalPanel(
-            condition = "input.ia_model == 'ollama'",
-            uiOutput("ollama_model_selector")
-          ),
-          conditionalPanel(
-            condition = "input.ia_model == 'gemini'",
-            # Models gratuïts; "Automàtic" prova'ls per ordre si un està saturat
-            selectInput("gemini_model", tx("ia_model_gemini"),
-                       choices = c(setNames(list("auto"), tx("ia_automatic")), GEMINI_MODELS_GRATUITS),
-                       selected = "auto",
-                       selectize = FALSE),
-            textInput("gemini_api_key", "API Key:", placeholder = "AIzaSy...", value = ""),
-            tags$a(href = "https://makersuite.google.com/app/apikey", target = "_blank",
-                  style = "color: white; font-size: 9px; text-decoration: underline;",
-                  tx("ia_obtenir_key"))
-          ),
-          # Per defecte, la IA respon en l'idioma de la interfície
-          selectInput("ia_idioma", tx("ia_idioma"),
-                     choices = c("Català" = "catala", "Español" = "espanyol", "English" = "angles"),
-                     selected = IDIOMA_IA[[idioma]],
-                     selectize = FALSE),
-          numericInput("ia_max_paraules", tx("ia_max_paraules"), value = 200, min = 1, max = 1000),
-          uiOutput("ia_status_text")
-        ),
-        # Avís de privacitat segons el model
-        conditionalPanel(
-          condition = "input.ia_model == 'gemini'",
-          tags$div(style = "color: #ffc107; font-size: 9px; margin-bottom: 6px;", tx("ia_avis_gemini"))
-        ),
-        textAreaInput("ia_instruccio", tx("ia_instruccio"),
-                     placeholder = tx("ia_instruccio_ph"),
-                     rows = 3),
-        # Plantilles: només omplen el camp d'instrucció (editable)
-        box(
-          background = "info",
-          width = 12,
-          title = tx("ia_prompts"),
-          div(
-            style = "display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;",
-            actionLink("plantilla_consulta", tx("pl_consulta"), style = ESTIL_PLANTILLA),
-            actionLink("plantilla_resumir", tx("pl_resumir"), style = ESTIL_PLANTILLA),
-            actionLink("plantilla_interpretar", tx("pl_interpretar"), style = ESTIL_PLANTILLA),
-            actionLink("plantilla_analitzar", tx("pl_analitzar"), style = ESTIL_PLANTILLA),
-            actionLink("plantilla_recomanar", tx("pl_recomanar"), style = ESTIL_PLANTILLA)
-          )
-        ),
-        checkboxInput("ia_anotar", tx("ia_anotar"), value = TRUE),
-        tags$div(style = "display: flex; gap: 5px; margin-top: 5px;",
-          actionButton("executar_ia", tx("ia_executar"),
-                      class = "btn-success btn-sm",
-                      style = "width: 100%; font-weight: 600; font-size: 11px;"),
-          actionButton("traduir_ia", tx("ia_traduir"),
-                      class = "btn-info btn-sm",
-                      style = "width: 100%; font-weight: 600; font-size: 11px;")),
+      # 3. Assistent IA (fa servir el "Text a buscar" o la selecció al PDF)
+      seccio_lateral(
+        3, tx("ia_titol"),
+        # Plantilles: omplen el camp d'instrucció (editable)
+        ui_plantilles(tx, "plantilla_ia"),
+        textAreaInput("ia_instruccio", NULL, placeholder = tx("ia_instruccio_ph"), rows = 3),
+        tags$div(style = "display: flex; gap: 5px;",
+          actionButton("executar_ia", tx("ia_executar"), class = "btn-success btn-sm",
+                       style = "width: 100%; font-weight: 600; font-size: 11px;"),
+          actionButton("traduir_ia", tx("ia_traduir"), class = "btn-info btn-sm",
+                       style = "width: 100%; font-weight: 600; font-size: 11px;")),
         tags$div(id = "resultat_ia",
-                style = "margin-top: 10px; padding: 8px; background: rgba(255,255,255,0.95); border-radius: 6px; display: none; color: #2c3e50; font-size: 11px;")
+                 style = "margin-top: 10px; padding: 8px; background: rgba(255,255,255,0.95); border-radius: 6px; display: none; color: #2c3e50; font-size: 11px;")
       ),
 
-      actionButton("afegir", tx("p_afegir"),
-                  class = "btn-primary",
-                  style = "width: 100%; margin-bottom: 10px;"),
+      # 4. Cercar en tots els PDFs carregats
+      seccio_lateral(
+        4, tx("cerca_titol"), obert = FALSE,
+        ui_cerca(tx, amb_titol = FALSE)
+      ),
 
-      actionButton("generar_pdf", tx("p_generar"),
-                  class = "btn-success",
-                  style = "width: 100%; font-weight: 600; margin-bottom: 8px;"),
-
-      actionButton("netejar_llista", tx("p_netejar"),
-                  class = "btn-warning btn-sm",
-                  style = "width: 100%; font-size: 12px;"),
-
-      hr(),
-
-      # Descarregar
-      uiOutput("botons_descarregar"),
-
-      # Continuar anotant sobre el PDF anotat
-      uiOutput("bloc_mes_anotacions"),
-
-      br(),
-      textOutput("status"),
+      # 5. Resultat: generar el PDF anotat i descarregar-lo
+      seccio_lateral(
+        5, tx("sec_resultat"),
+        actionButton("generar_pdf", tx("p_generar"), class = "btn-success",
+                     style = "width: 100%; font-weight: 600; margin-bottom: 8px;"),
+        actionButton("netejar_llista", tx("p_netejar"), class = "btn-warning btn-sm",
+                     style = "width: 100%; font-size: 12px; margin-bottom: 8px;"),
+        uiOutput("botons_descarregar"),
+        # Continuar anotant sobre el PDF anotat
+        uiOutput("bloc_mes_anotacions"),
+        textOutput("status")
+      ),
 
       tags$div(
         style = "color: rgba(255,255,255,0.7); font-size: 9px; margin-top: 15px;",
@@ -367,26 +278,21 @@ ui_pagina <- function(idioma) {
       ")),
       # Idioma de la sessió (input$idioma_ui)
       script_idioma(idioma),
+      estil_lateral(),
       script_cerca()
     ),
     useShinyjs(),
 
+    # Finestra de configuració: IA i preferències (s'obre des de la barra lateral)
+    ui_config_ia(tx, idioma, extres = tagList(
+      textInput("nom_usuari", tx("nom_usuari"), width = "100%"),
+      # Per defecte el resultat va al formulari per revisar-lo abans d'afegir-lo
+      checkboxInput("ia_anotar", tx("ia_anotar"), value = FALSE)
+    )),
+
     # Selector de PDF (quan n'hi ha més d'un)
     uiOutput("selector_documents"),
     uiOutput("resultats_cerca"),
-
-    # Llista d'anotacions a processar
-    box(
-      width = 12,
-      title = tx("p_box_llista"),
-      status = "success",
-      solidHeader = TRUE,
-      collapsible = TRUE,
-      uiOutput("llista_anotacions")
-    ),
-
-    # Anotacions ja afegides al PDF
-    uiOutput("box_anotacions_pdf"),
 
     # Visor PDF
     tags$div(
@@ -408,6 +314,19 @@ ui_pagina <- function(idioma) {
         uiOutput("visor_pdf")
       )
     ),
+
+    # Llista d'anotacions a processar
+    box(
+      width = 12,
+      title = tx("p_box_llista"),
+      status = "success",
+      solidHeader = TRUE,
+      collapsible = TRUE,
+      uiOutput("llista_anotacions")
+    ),
+
+    # Anotacions ja afegides al PDF
+    uiOutput("box_anotacions_pdf"),
 
     # Footer
     tags$div(
@@ -617,60 +536,8 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
     if (is.null(v) || is.na(v) || v < 1) 200L else as.integer(v)
   }
 
-  # Selector de models Ollama
-  output$ollama_model_selector <- renderUI({
-    if (ia_ollama_disponible) {
-      models <- ollama_llistar_models()
-      if (length(models) > 0) {
-        selectInput("ollama_model", tx("ia_model_ollama"),
-                   choices = setNames(models, models),
-                   selected = ollama_model_recomanat(),
-                   selectize = FALSE)
-      } else {
-        tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; padding: 5px;", tx("ia_sense_models"))
-      }
-    } else {
-      tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; padding: 5px;", tx("ia_ollama_no"))
-    }
-  })
-
-  # Estat de configuració IA
-  output$ia_status_text <- renderUI({
-    model <- input$ia_model
-    estil <- function(color) paste0("color: ", color, "; font-size: 9px; margin-top: 8px;")
-
-    if (is.null(model) || model == "") {
-      return(tags$div(style = estil("rgba(255,255,255,0.85)"), tx("ia_sel_model")))
-    }
-    if (model == "gemini") {
-      api_key <- input$gemini_api_key
-      if (is.null(api_key) || api_key == "") {
-        return(tags$div(style = estil("#ffc107"), tx("ia_falta_key")))
-      }
-      return(tags$div(style = estil("#4caf50"), tx("ia_gemini_ok")))
-    }
-    if (ia_ollama_disponible) {
-      tags$div(style = estil("#4caf50"), tx("ia_ollama_ok"))
-    } else {
-      tags$div(style = estil("#ffc107"), tx("ia_ollama_no"))
-    }
-  })
-
-  # Valida el model triat i prepara la clau. Retorna proveïdor, model i nom
-  config_ia <- function() {
-    proveidor <- input$ia_model
-    if (is.null(proveidor) || proveidor == "") stop(tx("err_sel_model"))
-    if (proveidor == "gemini") {
-      api_key <- input$gemini_api_key
-      if (is.null(api_key) || api_key == "") stop(tx("err_falta_key"))
-      Sys.setenv(GEMINI_API_KEY = api_key)
-      return(list(proveidor = "gemini", model = input$gemini_model %||% "auto", nom = "Gemini"))
-    }
-    if (!ia_ollama_disponible) stop(tx("err_ollama_no"))
-    model <- input$ollama_model
-    if (is.null(model) || model == "") stop(tx("err_sel_ollama"))
-    list(proveidor = "ollama", model = model, nom = model)
-  }
+  # Model, clau i estat de la IA (R/ui_lateral.R)
+  config_ia <- servidor_config_ia(input, output, tx, ollama = ia_ollama_disponible)
 
   # Notificar quin model ha respost; avisar si no és el que s'havia triat
   notificar_model <- function(cfg, resultat, accio = "") {
@@ -736,6 +603,7 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
             # Sense anotació automàtica: deixar-ho al formulari per revisar-ho
             updateTextAreaInput(session, "text_buscar", value = ident)
             updateTextAreaInput(session, "comentari", value = comentari)
+            showNotification(HTML(tx("p_ia_revisa")), type = "message", duration = 6)
           }
         }
         notificar_model(cfg, resultat, accio)
@@ -749,12 +617,8 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
     })
   }
 
-  # Plantilles: omplen el camp d'instrucció (l'usuari la pot editar)
-  lapply(names(PLANTILLES_IA), function(nom) {
-    observeEvent(input[[paste0("plantilla_", nom)]], {
-      updateTextAreaInput(session, "ia_instruccio", value = plantilles_ia(idioma())[[nom]])
-    })
-  })
+  # Plantilles: el desplegable omple el camp d'instrucció (editable)
+  servidor_plantilles(input, session, idioma, "plantilla_ia", "ia_instruccio")
 
   # Executar: amb text + instrucció analitza el text (i l'anota);
   # amb només un dels dos camps (o la plantilla Consulta) fa una consulta lliure
@@ -772,7 +636,8 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
       function(text, cfg) {
         consulta_ia(text, instruccio, cfg$proveidor, cfg$model,
                     idioma = input$ia_idioma %||% "catala",
-                    max_paraules = max_par())
+                    max_paraules = max_par(),
+                    clau = cfg$clau, url_base = cfg$url_base)
       },
       text_obligatori = FALSE,
       anotar = !consulta,
@@ -783,7 +648,7 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
   # Traduir el text a buscar (sense límit de paraules)
   observeEvent(input$traduir_ia, {
     executar_ia(tx("prog_traduccio"), tx("titol_traduccio"), function(text, cfg) {
-      traduir_ia(text, cfg$proveidor, cfg$model, idioma_desti = input$ia_idioma %||% "catala")
+      traduir_ia(text, cfg$proveidor, cfg$model, idioma_desti = input$ia_idioma %||% "catala", clau = cfg$clau, url_base = cfg$url_base)
     }, accio = "traduccio")
   })
 
@@ -805,7 +670,8 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
       executar_ia(missatge, tx("titol_resposta"), function(text, cfg) {
         consulta_ia(text, instruccio, cfg$proveidor, cfg$model,
                     idioma = input$ia_idioma %||% "catala",
-                    max_paraules = max_par())
+                    max_paraules = max_par(),
+                    clau = cfg$clau, url_base = cfg$url_base)
       }, accio = accio_reg, text = text)
     }
 
@@ -819,7 +685,7 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
       analitzar_amb(plantilles_ia(idioma())$resumir, tx("prog_resumir"), "seleccio_resum")
     } else if (accio == "traduir") {
       executar_ia(tx("prog_traduccio"), tx("titol_traduccio"), function(text, cfg) {
-        traduir_ia(text, cfg$proveidor, cfg$model, idioma_desti = input$ia_idioma %||% "catala")
+        traduir_ia(text, cfg$proveidor, cfg$model, idioma_desti = input$ia_idioma %||% "catala", clau = cfg$clau, url_base = cfg$url_base)
       }, accio = "seleccio_traduccio", text = text)
     } else if (accio == "comentar") {
       runjs("setTimeout(function() { $('#comentari').focus(); }, 300);")
@@ -1423,20 +1289,15 @@ sys.stdout.flush()
                   "?v=", visor$versio)
 
     tagList(
-      if (anotat) {
-        tags$div(
-          style = "background: #d4edda; border: 1px solid #c3e6cb; padding: 10px; margin-bottom: 10px; border-radius: 4px; text-align: center;",
-          tags$span(style = "color: #155724; font-weight: 600;", tx("p_mostrant_anotat"))
-        )
-      } else {
-        tags$div(
-          style = "background: #cce5ff; border: 1px solid #b8daff; padding: 10px; margin-bottom: 10px; border-radius: 4px; text-align: center;",
-          tags$span(style = "color: #004085; font-weight: 600;", tx("p_mostrant_orig"))
-        )
-      },
-
-      tags$div(style = "font-size: 12px; color: #555; margin-bottom: 6px; text-align: center;",
-               tx("p_sel_ajuda")),
+      # Una sola franja: quin PDF es mostra + ajuda de selecció
+      tags$div(
+        style = paste0(
+          "padding: 5px 10px; font-size: 12px; text-align: center; border-bottom: 1px solid #dee2e6; ",
+          if (anotat) "background: #d4edda; color: #155724;" else "background: #cce5ff; color: #004085;"
+        ),
+        tags$strong(if (anotat) tx("p_mostrant_anotat") else tx("p_mostrant_orig")),
+        tags$span(style = "color: #555; margin-left: 8px;", tx("p_sel_ajuda"))
+      ),
 
       # Visor PDF.js amb text seleccionable (www/pdf_selector.html);
       # el PDF és a ../ perquè el visor és dins de www/
@@ -1447,9 +1308,9 @@ sys.stdout.flush()
                      "?file=", URLencode(paste0("../", url), reserved = TRUE),
                      "&doc=", URLencode(nom_actual, reserved = TRUE),
                      "&lang=", isolate(idioma())),
-        width = "100%",
-        height = "calc(100vh - 200px)",
-        style = "border: 1px solid #dee2e6; display: block; min-height: 700px;"
+        allowfullscreen = NA,
+        # Mida al style: l'atribut height no accepta calc() i s'ignoraria
+        style = "width: 100%; height: calc(100vh - 110px); min-height: 500px; border: none; display: block;"
       )
     )
   })
@@ -1457,19 +1318,7 @@ sys.stdout.flush()
   # ============================================================
   # CERCA RÀPIDA (PubMed, NCBI Gene, UniProt)
   # ============================================================
-  cercar_web <- function(web, url_base) {
-    text <- trimws(input$text_buscar %||% "")
-    if (text == "") {
-      showNotification(tx("p_escriu_cerca"), type = "warning", duration = 3)
-      return()
-    }
-    url <- paste0(url_base, URLencode(text, reserved = TRUE))
-    runjs(sprintf("window.open(%s, '_blank');", js_str(url)))
-    showNotification(tx("p_cercant", text = substr(text, 1, 50), web = web), type = "message", duration = 3)
-  }
-  observeEvent(input$cerca_pubmed, cercar_web("PubMed", "https://pubmed.ncbi.nlm.nih.gov/?term="))
-  observeEvent(input$cerca_ncbi_gene, cercar_web("NCBI Gene", "https://www.ncbi.nlm.nih.gov/gene/?term="))
-  observeEvent(input$cerca_uniprot, cercar_web("UniProt", "https://www.uniprot.org/uniprotkb?query="))
+  # (Cerca en bases de dades: es fa al navegador, veure ui_bases_dades())
 
   # ============================================================
   # ESTAT

@@ -25,3 +25,11 @@
 ^.*README_.*\.md$
 ^ACCIONS_.*\.log$
 ^restart\.txt$
+^CITATION\.cff$
+^paper\.md$
+^paper\.bib$
+^actualitzar\.sh$
+^DESENVOLUPAMENT\.(md|html)$
+^README\.html$
+^inst/public/Presentation.*\.pdf$
+^inst/public/www/temp$

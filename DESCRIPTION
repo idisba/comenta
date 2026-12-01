@@ -24,9 +24,14 @@ Imports:
     RSQLite,
     DBI,
     reticulate,
+    ggplot2,
+    rlang,
+    stats,
     stringi,
+    utils,
     xml2
 Suggests:
+    data.table,
     pdftools,
     testthat (>= 3.0.0),
     knitr,

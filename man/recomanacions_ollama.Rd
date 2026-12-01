@@ -4,7 +4,12 @@
 \alias{recomanacions_ollama}
 \title{Obtenir recomanacions pràctiques amb Ollama}
 \usage{
-recomanacions_ollama(text, model = "qwen2.5:7b", idioma = "catala")
+recomanacions_ollama(
+  text,
+  model = "qwen2.5:7b",
+  idioma = "catala",
+  max_paraules = 250
+)
 }
 \arguments{
 \item{text}{Resultats a analitzar}
@@ -12,6 +17,8 @@ recomanacions_ollama(text, model = "qwen2.5:7b", idioma = "catala")
 \item{model}{Model d'Ollama}
 
 \item{idioma}{Idioma}
+
+\item{max_paraules}{Màxim de paraules de la resposta}
 }
 \value{
 Recomanacions

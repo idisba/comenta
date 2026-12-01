@@ -4,12 +4,14 @@
 \alias{recomanacions_gemini}
 \title{Obtenir recomanacions pràctiques amb Gemini}
 \usage{
-recomanacions_gemini(text, idioma = "catala")
+recomanacions_gemini(text, idioma = "catala", max_paraules = 250)
 }
 \arguments{
 \item{text}{Resultats o situació a analitzar}
 
 \item{idioma}{Idioma de les recomanacions}
+
+\item{max_paraules}{Màxim de paraules de la resposta}
 }
 \value{
 Recomanacions pràctiques

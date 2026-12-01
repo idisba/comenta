@@ -8,7 +8,8 @@ analitzar_dades_ollama(
   text,
   model = "qwen2.5:7b",
   context = "",
-  idioma = "catala"
+  idioma = "catala",
+  max_paraules = 300
 )
 }
 \arguments{
@@ -19,6 +20,8 @@ analitzar_dades_ollama(
 \item{context}{Context addicional}
 
 \item{idioma}{Idioma}
+
+\item{max_paraules}{Màxim de paraules de la resposta}
 }
 \value{
 Anàlisi detallada
