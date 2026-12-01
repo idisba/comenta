@@ -12,6 +12,33 @@ PLANTILLES_IA <- list(
   recomanar   = "Proposa 2-4 passos següents concrets, aspectes a verificar i validacions o anàlisis addicionals."
 )
 
+# Plantilles en cada idioma de la interfície (ca = PLANTILLES_IA)
+PLANTILLES_IA_I18N <- list(
+  ca = PLANTILLES_IA,
+  es = list(
+    consulta    = "Responde la consulta como experto, de forma rigurosa y concisa.",
+    resumir     = "Resume el contenido en un párrafo claro y conciso, destacando los resultados principales.",
+    interpretar = "Interpreta científicamente estos datos: valores destacados, patrones, posibles outliers y significado biológico.",
+    analitzar   = "Haz un análisis estructurado: 1) descriptivo, 2) anomalías, 3) comparaciones, 4) interpretación biológica, 5) limitaciones.",
+    recomanar   = "Propón 2-4 pasos siguientes concretos, aspectos a verificar y validaciones o análisis adicionales."
+  ),
+  en = list(
+    consulta    = "Answer the query as an expert, rigorously and concisely.",
+    resumir     = "Summarise the content in a clear and concise paragraph, highlighting the main results.",
+    interpretar = "Interpret these data scientifically: notable values, patterns, possible outliers and biological meaning.",
+    analitzar   = "Provide a structured analysis: 1) descriptive, 2) anomalies, 3) comparisons, 4) biological interpretation, 5) limitations.",
+    recomanar   = "Propose 2-4 concrete next steps, aspects to check and additional validations or analyses."
+  )
+)
+
+#' Plantilles de prompts en l'idioma de la interfície
+#'
+#' @param idioma Codi d'idioma (ca, es, en)
+#' @return Llista de plantilles (consulta, resumir, interpretar, analitzar, recomanar)
+plantilles_ia <- function(idioma = "ca") {
+  PLANTILLES_IA_I18N[[idioma]] %||% PLANTILLES_IA
+}
+
 # Nom de l'idioma per al prompt
 nom_idioma <- function(idioma) {
   mapa <- list(catala = "català", espanyol = "español", angles = "English")
@@ -29,7 +56,9 @@ nom_idioma <- function(idioma) {
 es_consulta <- function(text, instruccio) {
   text <- trimws(text %||% "")
   instruccio <- trimws(instruccio %||% "")
-  text == "" || instruccio == "" || instruccio == PLANTILLES_IA$consulta
+  # La plantilla "consulta" compta en qualsevol idioma
+  plantilles_consulta <- vapply(PLANTILLES_IA_I18N, function(p) p$consulta, character(1))
+  text == "" || instruccio == "" || instruccio %in% plantilles_consulta
 }
 
 #' Prompt per a una consulta lliure (sense contingut de referència)

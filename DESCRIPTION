@@ -23,8 +23,11 @@ Imports:
     shinyjs,
     RSQLite,
     DBI,
-    reticulate
+    reticulate,
+    stringi,
+    xml2
 Suggests:
+    pdftools,
     testthat (>= 3.0.0),
     knitr,
     rmarkdown

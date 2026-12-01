@@ -41,14 +41,62 @@
         .pdf-canvas {
             display: block;
         }
+        /* Capa de marcadors: deixa passar el ratolí cap a la capa de text */
         .annotation-layer {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            pointer-events: auto;
+            pointer-events: none;
             z-index: 10;
+        }
+        .ancora-seleccio {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+        }
+
+        /* Capa de text de PDF.js (transparent, només per seleccionar) */
+        .textLayer {
+            position: absolute; inset: 0; overflow: hidden; line-height: 1;
+            text-align: initial; text-size-adjust: none; forced-color-adjust: none;
+            transform-origin: 0 0; z-index: 5;
+        }
+        .textLayer span, .textLayer br {
+            color: transparent; position: absolute; white-space: pre;
+            cursor: text; transform-origin: 0% 0%;
+        }
+        .textLayer span.markedContent { top: 0; height: 0; }
+        .textLayer ::selection { background: rgba(0, 100, 255, 0.3); }
+        .textLayer br::selection { background: transparent; }
+        /* Aparicions de la cerca (el text de la capa és transparent) */
+        .textLayer mark.comenta-cerca { background: rgba(255, 224, 102, 0.6); color: transparent; }
+        .textLayer mark.comenta-cerca.actual { background: rgba(255, 150, 50, 0.6); outline: 2px solid #ff9632; }
+        .textLayer .endOfContent {
+            display: block; position: absolute; inset: 100% 0 0; z-index: -1;
+            cursor: default; user-select: none;
+        }
+        .textLayer .endOfContent.active { top: 0; }
+
+        /* Barreta flotant sobre el text seleccionat */
+        #barra-seleccio {
+            position: fixed; display: none; z-index: 2500; gap: 2px; padding: 4px;
+            background: #2c3e50; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+        }
+        #barra-seleccio button {
+            background: none; border: none; color: white; padding: 5px 9px; border-radius: 5px;
+            cursor: pointer; font-size: 13px; white-space: nowrap;
+        }
+        #barra-seleccio button:hover { background: rgba(255,255,255,0.2); }
+        .carregant-ia {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            background: white; color: #667eea; font-weight: 600; padding: 12px 24px;
+            border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); z-index: 2600;
+        }
+        .editor-cita {
+            font-size: 12px; color: #555; background: #f1f5f9; border-left: 3px solid #667eea;
+            padding: 6px 8px; margin-bottom: 8px; max-height: 80px; overflow-y: auto;
         }
         .annotation-marker {
             position: absolute;
@@ -65,6 +113,7 @@
             justify-content: center;
             font-size: 16px;
             transition: all 0.2s;
+            z-index: 20;
         }
         .annotation-marker:hover {
             transform: scale(1.2);
@@ -223,7 +272,8 @@
     </style>
 </head>
 <body>
-    <div id="loading">⏳ Carregant PDF...</div>
+    <div id="loading" data-i18n="pdf_carregant">⏳ Carregant PDF...</div>
+    <div id="barra-seleccio"></div>
 
     <div id="main-container">
         <div id="pdf-container">
@@ -232,12 +282,12 @@
 
         <div id="sidebar">
             <div id="sidebar-header">
-                <h2>💬 Anotacions (<span id="annotations-count">0</span>)</h2>
+                <h2><span data-i18n="pdf_anotacions">💬 Anotacions</span> (<span id="annotations-count">0</span>)</h2>
             </div>
             <div id="annotations-list">
                 <div class="empty-state">
                     <div style="font-size: 48px; margin-bottom: 10px;">📝</div>
-                    <p>Fes clic sobre el PDF per afegir anotacions</p>
+                    <p data-i18n="pdf_buit">Fes clic sobre el PDF per afegir anotacions</p>
                 </div>
             </div>
         </div>
@@ -247,10 +297,39 @@
         // Configurar pdf.js
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+        // Traduccions: diccionari de l'app pare (window.COMENTA_I18N); si no
+        // s'hi pot accedir, textos en català
+        const I18N_CA = {
+            pdf_titol: 'Visor PDF', pdf_carregant: '⏳ Carregant PDF...',
+            pdf_anotacions: '💬 Anotacions', pdf_buit: 'Fes clic sobre el PDF per afegir anotacions',
+            pdf_error: '❌ Error carregant PDF', pdf_nova: 'Nova anotació - Pàgina {p}',
+            pdf_pagina: 'Pàgina {p}', pdf_nota_ph: 'Escriu el teu comentari...',
+            pdf_sense: "No s'ha especificat cap PDF", btn_guardar: 'Guardar',
+            btn_cancelar: 'Cancel·lar', anonim: 'Anònim', processant: 'Processant amb IA...',
+            pdf_cita: 'Text seleccionat', sel_interpretar: 'Interpretar', sel_analitzar: 'Analitzar',
+            sel_resumir: 'Resumir', sel_traduir: 'Traduir', sel_lliure: 'Instrucció lliure',
+            sel_comentar: 'Comentar'
+        };
+        const I18N = (function() {
+            try { return (window.parent && window.parent.COMENTA_I18N) || {}; } catch (e) { return {}; }
+        })();
+        function tr(clau, valors) {
+            let text = I18N[clau] !== undefined ? I18N[clau] : (I18N_CA[clau] || clau);
+            if (valors) Object.keys(valors).forEach(k => { text = text.split('{' + k + '}').join(valors[k]); });
+            return text;
+        }
+        function escHtml(s) {
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        // Textos estàtics de la pàgina (elements amb data-i18n)
+        document.documentElement.lang = new URLSearchParams(window.location.search).get('lang') || 'ca';
+        document.title = tr('pdf_titol');
+        document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tr(el.dataset.i18n); });
+
         let pdfDoc = null;
         let annotations = [];
         let currentEditor = null;
-        let nomUsuari = 'Anònim';
+        let nomUsuari = tr('anonim');
         let nomDocument = '';
         let markersMap = new Map();
 
@@ -258,7 +337,7 @@
         const urlParams = new URLSearchParams(window.location.search);
         const pdfPath = urlParams.get('file');
         nomDocument = urlParams.get('doc') || '';
-        nomUsuari = urlParams.get('user') || 'Anònim';
+        nomUsuari = urlParams.get('user') || tr('anonim');
 
         // Carregar anotacions existents des de Shiny
         function carregarAnotacions() {
@@ -274,7 +353,7 @@
         // Renderitzar PDF
         async function renderPDF(url) {
             console.log('🔵 Carregant PDF des de:', url.substring(0, 100));
-            document.getElementById('loading').textContent = 'Carregant PDF...';
+            document.getElementById('loading').textContent = tr('pdf_carregant');
 
             try {
                 const loadingTask = pdfjsLib.getDocument(url);
@@ -296,11 +375,13 @@
 
                 // Carregar anotacions després de renderitzar
                 carregarAnotacions();
+                // Ja es poden ressaltar resultats de la cerca
+                window.comentaPdfLlest = true;
             } catch (error) {
                 console.error('❌ Error carregant PDF:', error);
                 document.getElementById('loading').innerHTML =
-                    '<div style="color: #e74c3c;">❌ Error carregant PDF<br><small>' +
-                    error.message + '</small></div>';
+                    '<div style="color: #e74c3c;">' + escHtml(tr('pdf_error')) + '<br><small>' +
+                    escHtml(error.message) + '</small></div>';
             }
         }
 
@@ -315,12 +396,16 @@
             pageContainer.dataset.page = pageNum;
             pageContainer.id = 'page-' + pageNum;
 
-            // Canvas per al PDF
+            // Canvas per al PDF (a resolució de pantalla: nítid en retina)
+            const ratio = window.devicePixelRatio || 1;
             const canvas = document.createElement('canvas');
             canvas.className = 'pdf-canvas';
             const context = canvas.getContext('2d');
-            canvas.height = viewport.height;
-            canvas.width = viewport.width;
+            canvas.height = Math.floor(viewport.height * ratio);
+            canvas.width = Math.floor(viewport.width * ratio);
+            canvas.style.width = Math.floor(viewport.width) + 'px';
+            canvas.style.height = Math.floor(viewport.height) + 'px';
+            pageContainer.style.setProperty('--scale-factor', scale);
 
             // Capa d'anotacions
             const annotationLayer = document.createElement('div');
@@ -335,20 +420,36 @@
             // Renderitzar PDF
             await page.render({
                 canvasContext: context,
-                viewport: viewport
+                viewport: viewport,
+                transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null
             }).promise;
 
-            // Event de clic per crear anotació
-            console.log('🎯 Registrant event listener per pàgina', pageNum);
-            annotationLayer.addEventListener('click', (e) => {
-                console.log('🖱️ CLIC detectat a la pàgina', pageNum, '- Coordenades:', e.clientX, e.clientY);
-                handlePageClick(e, pageNum, viewport);
+            // Capa de text seleccionable
+            const textLayer = document.createElement('div');
+            textLayer.className = 'textLayer';
+            pageContainer.appendChild(textLayer);
+            await pdfjsLib.renderTextLayer({
+                textContentSource: await page.getTextContent(),
+                container: textLayer,
+                viewport: viewport,
+                textDivs: []
+            }).promise;
+            const fiText = document.createElement('div');
+            fiText.className = 'endOfContent';
+            textLayer.appendChild(fiText);
+            textLayer.addEventListener('mousedown', () => fiText.classList.add('active'));
+
+            // Clic sense seleccionar text: nova anotació en aquell punt
+            pageContainer.addEventListener('click', (e) => {
+                if (e.target.closest('.annotation-marker, .ancora-seleccio')) return;
+                if (textSeleccionat()) return;
+                handlePageClick(e, pageNum, annotationLayer);
             });
         }
 
-        function handlePageClick(e, pageNum, viewport) {
-            // Coordenades relatives al contenidor
-            const rect = e.currentTarget.getBoundingClientRect();
+        function handlePageClick(e, pageNum, annotationLayer) {
+            // Coordenades relatives a la capa de la pàgina
+            const rect = annotationLayer.getBoundingClientRect();
             const x = (e.clientX - rect.left) / rect.width;
             const y = (e.clientY - rect.top) / rect.height;
 
@@ -356,7 +457,7 @@
             mostrarEditor(pageNum, x, y);
         }
 
-        function mostrarEditor(pageNum, x, y) {
+        function mostrarEditor(pageNum, x, y, cita) {
             // Tancar editor anterior si existeix
             if (currentEditor) {
                 currentEditor.remove();
@@ -365,11 +466,12 @@
             const editor = document.createElement('div');
             editor.className = 'annotation-editor';
             editor.innerHTML = `
-                <div style="margin-bottom: 8px; font-weight: 600; color: #2c3e50;">Nova anotació - Pàgina ${pageNum}</div>
-                <textarea placeholder="Escriu el teu comentari..."></textarea>
+                <div style="margin-bottom: 8px; font-weight: 600; color: #2c3e50;">${escHtml(tr('pdf_nova', { p: pageNum }))}</div>
+                ${cita ? `<div class="editor-cita" title="${escHtml(tr('pdf_cita'))}">«${escHtml(cita)}»</div>` : ''}
+                <textarea class="textarea-simple" placeholder="${escHtml(tr('pdf_nota_ph'))}"></textarea>
                 <div>
-                    <button class="btn-save">Guardar</button>
-                    <button class="btn-cancel">Cancel·lar</button>
+                    <button class="btn-save">${escHtml(tr('btn_guardar'))}</button>
+                    <button class="btn-cancel">${escHtml(tr('btn_cancelar'))}</button>
                 </div>
             `;
 
@@ -380,8 +482,10 @@
             textarea.focus();
 
             editor.querySelector('.btn-save').onclick = () => {
-                const text = textarea.value.trim();
+                let text = textarea.value.trim();
                 if (text) {
+                    // La cita del text seleccionat queda a l'inici de la nota
+                    if (cita) text = '«' + cita + '»\n' + text;
                     guardarAnotacio(pageNum, x, y, text);
                 }
                 editor.remove();
@@ -470,10 +574,10 @@
             card.dataset.id = anotacio.id;
             card.innerHTML = `
                 <div class="annotation-header">
-                    <span class="annotation-page">Pàgina ${anotacio.pagina}</span>
-                    <span class="annotation-user">🦠 ${anotacio.usuari || 'Anònim'}</span>
+                    <span class="annotation-page">${escHtml(tr('pdf_pagina', { p: anotacio.pagina }))}</span>
+                    <span class="annotation-user">🦠 ${escHtml(anotacio.usuari || tr('anonim'))}</span>
                 </div>
-                <div class="annotation-text">${anotacio.text}</div>
+                <div class="annotation-text">${escHtml(anotacio.text).replace(/\n/g, '<br>')}</div>
             `;
 
             card.onclick = () => {
@@ -492,7 +596,7 @@
                 listContainer.innerHTML = `
                     <div class="empty-state">
                         <div style="font-size: 48px; margin-bottom: 10px;">📝</div>
-                        <p>Fes clic sobre el PDF per afegir anotacions</p>
+                        <p>${escHtml(tr('pdf_buit'))}</p>
                     </div>
                 `;
                 return;
@@ -555,7 +659,7 @@
                 listContainer.innerHTML = `
                     <div class="empty-state">
                         <div style="font-size: 48px; margin-bottom: 10px;">📝</div>
-                        <p>Fes clic sobre el PDF per afegir anotacions</p>
+                        <p>${escHtml(tr('pdf_buit'))}</p>
                     </div>
                 `;
             }
@@ -572,6 +676,140 @@
         function actualitzarComptador() {
             document.getElementById('annotations-count').textContent = annotations.length;
         }
+
+        // ============================================================
+        // SELECCIÓ DE TEXT: analitzar, traduir o comentar sense enganxar
+        // ============================================================
+        const ACCIONS_SELECCIO = [
+            { accio: 'interpretar', icona: '🔍' },
+            { accio: 'analitzar',   icona: '📊' },
+            { accio: 'resumir',     icona: '📝' },
+            { accio: 'traduir',     icona: '🌐' },
+            { accio: 'lliure',      icona: '✍️' },
+            { accio: 'comentar',    icona: '💬' }
+        ];
+        const barraSel = document.getElementById('barra-seleccio');
+        ACCIONS_SELECCIO.forEach(a => {
+            const boto = document.createElement('button');
+            boto.textContent = a.icona + ' ' + tr('sel_' + a.accio);
+            boto.title = tr('sel_' + a.accio);
+            // mousedown sense focus: no es perd la selecció
+            boto.addEventListener('mousedown', e => e.preventDefault());
+            boto.addEventListener('click', e => { e.stopPropagation(); accioSeleccio(a.accio); });
+            barraSel.appendChild(boto);
+        });
+
+        function textSeleccionat() {
+            const sel = window.getSelection();
+            if (!sel || sel.isCollapsed || sel.rangeCount === 0) return '';
+            if (!document.getElementById('pdf-pages').contains(sel.getRangeAt(0).commonAncestorContainer)) return '';
+            return sel.toString().replace(/\s+/g, ' ').trim();
+        }
+
+        function amagarBarraSeleccio() { barraSel.style.display = 'none'; }
+
+        document.addEventListener('mouseup', e => {
+            document.querySelectorAll('.endOfContent.active').forEach(el => el.classList.remove('active'));
+            if (barraSel.contains(e.target)) return;
+            // Esperar que el navegador actualitzi la selecció
+            setTimeout(() => {
+                const text = textSeleccionat();
+                if (text.length < 2) { amagarBarraSeleccio(); return; }
+                const rect = window.getSelection().getRangeAt(0).getBoundingClientRect();
+                barraSel.style.display = 'flex';
+                const amplada = barraSel.offsetWidth;
+                const alcada = barraSel.offsetHeight;
+                const x = Math.min(Math.max(8, rect.left + rect.width / 2 - amplada / 2), window.innerWidth - amplada - 8);
+                let y = rect.bottom + 8;
+                if (y + alcada > window.innerHeight - 8) y = Math.max(8, rect.top - alcada - 8);
+                barraSel.style.left = x + 'px';
+                barraSel.style.top = y + 'px';
+            }, 10);
+        });
+        document.getElementById('pdf-container').addEventListener('scroll', amagarBarraSeleccio);
+
+        // Punt d'ancoratge invisible a l'inici de la selecció: hi va l'anotació
+        // (el botó "Afegir com anotació" del resultat IA hi fa clic)
+        function crearAncora(text) {
+            const range = window.getSelection().getRangeAt(0);
+            const rectSel = range.getClientRects()[0] || range.getBoundingClientRect();
+            const pagina = range.startContainer.parentElement.closest('.pdf-page') ||
+                           range.commonAncestorContainer.parentElement.closest('.pdf-page');
+            if (!pagina) return null;
+            const capa = pagina.querySelector('.annotation-layer');
+            const rect = capa.getBoundingClientRect();
+            const pageNum = Number(pagina.dataset.page);
+            const x = Math.min(1, Math.max(0, (rectSel.left - rect.left) / rect.width));
+            const y = Math.min(1, Math.max(0, (rectSel.top - rect.top) / rect.height));
+            const cita = text.length > 300 ? text.slice(0, 300) + '…' : text;
+
+            const ancora = document.createElement('div');
+            ancora.className = 'ancora-seleccio';
+            ancora.id = 'pdfsel-' + Date.now();
+            ancora.textContent = '';
+            ancora.style.left = (x * 100) + '%';
+            ancora.style.top = (y * 100) + '%';
+            ancora.addEventListener('click', e => {
+                e.stopPropagation();
+                mostrarEditor(pageNum, x, y, cita);
+            });
+            capa.appendChild(ancora);
+            return ancora;
+        }
+
+        function accioSeleccio(accio) {
+            const text = textSeleccionat();
+            amagarBarraSeleccio();
+            if (!text) return;
+            const ancora = crearAncora(text);
+            window.getSelection().removeAllRanges();
+            if (!ancora) return;
+
+            if (accio === 'comentar') {
+                ancora.click();
+                return;
+            }
+
+            const pare = window.parent;
+            if (!pare || !pare.Shiny) return;
+            // Instrucció lliure: la demana l'app pare (proposa l'última)
+            let instruccio = '';
+            if (accio === 'lliure') {
+                instruccio = typeof pare.assegurarInstruccio === 'function' ? pare.assegurarInstruccio() : null;
+                if (!instruccio) return;
+            }
+
+            // Indicador de càrrega: l'app pare l'elimina en arribar el resultat
+            const carregant = document.createElement('div');
+            carregant.id = 'loading-' + ancora.id;
+            carregant.className = 'carregant-ia';
+            carregant.textContent = '⏳ ' + tr('processant');
+            document.body.appendChild(carregant);
+
+            pare.Shiny.setInputValue('auto_interpretar', {
+                element_id: ancora.id,
+                tipus: 'text',
+                tipus_dades: 'text',
+                dades: text,
+                accio: accio,
+                instruccio: instruccio,
+                timestamp: Date.now()
+            });
+        }
+
+        // Ressaltar una aparició de la cerca (la crida l'app pare amb
+        // comentaAnarCerca; les funcions de marcar són de la pàgina pare)
+        window.comentaRessaltarPdf = function(cerca) {
+            const pare = window.parent;
+            pare.comentaTreureMarques(document);
+            const pagina = document.getElementById('page-' + cerca.pagina);
+            if (!pagina) return;
+            const capa = pagina.querySelector('.textLayer');
+            const marques = capa ? pare.comentaMarcar(capa, cerca) : [];
+            if (!pare.comentaEnfocar(marques, cerca.k)) {
+                pagina.scrollIntoView({ block: 'start' });
+            }
+        };
 
         // Rebre anotacions des de Shiny via postMessage
         window.addEventListener('message', function(event) {
@@ -602,7 +840,7 @@
             console.log('🔵 Carregant PDF des de:', pdfUrl.substring(0, 100));
             renderPDF(pdfUrl);
         } else {
-            document.getElementById('loading').textContent = 'No s\'ha especificat cap PDF';
+            document.getElementById('loading').textContent = tr('pdf_sense');
             console.error('❌ No s\'ha proporcionat ruta del PDF');
         }
     </script>

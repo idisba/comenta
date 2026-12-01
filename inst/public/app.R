@@ -138,6 +138,21 @@ JS_VISOR_LIVE <- "
     }
 </style>
 <script>
+    // Textos traduïts (els injecta el servidor segons l'idioma de la interfície)
+    const I18N_VISOR = TEXT_I18N_VISOR;
+
+    // Escapar text per inserir-lo dins d'HTML
+    function escHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');
+    }
+
+    // HTML de l'editor de notes (textarea + Guardar + Cancel·lar)
+    function htmlEditorNota() {
+        return '<textarea class=\"textarea-simple\" placeholder=\"' + escHtml(I18N_VISOR.nota_ph) + '\"></textarea>' +
+               '<button class=\"btn-guardar\">' + escHtml(I18N_VISOR.btn_guardar) + '</button>' +
+               '<button class=\"btn-cancelar\">' + escHtml(I18N_VISOR.btn_cancelar) + '</button>';
+    }
+
     // Funció per obtenir el nom d'usuari actual dinàmicament
     function obtenirNomUsuari() {
         try {
@@ -152,7 +167,7 @@ JS_VISOR_LIVE <- "
             // Si falla, usar el valor per defecte
         }
         // Fallback al valor inicial o Anònim
-        return TEXT_NOM_USUARI || 'Anònim';
+        return TEXT_NOM_USUARI || I18N_VISOR.anonim;
     }
 
     function indexarElements() {
@@ -193,10 +208,23 @@ JS_VISOR_LIVE <- "
         if(notesVelles && notesVelles.length > 0) {
             notesVelles.forEach(n => {
                 if(n.element_idx !== undefined && n.text) {
-                    dibuixarNotaAncorada(n.element_idx, n.text, n.id, n.usuari || 'Anònim');
+                    dibuixarNotaAncorada(n.element_idx, n.text, n.id, n.usuari || I18N_VISOR.anonim);
                 }
             });
         }
+    }
+
+    // Saltar a l'àncora si s'ha obert el capítol des d'un enllaç (resultats.html#sec-x)
+    const ANCORA_INICIAL = TEXT_ANCORA;
+    function anarAncora() {
+        if (!ANCORA_INICIAL) return;
+        const el = document.getElementById(ANCORA_INICIAL);
+        if (el) el.scrollIntoView();
+    }
+    if (document.readyState === 'complete') {
+        anarAncora();
+    } else {
+        window.addEventListener('load', anarAncora);
     }
 
     if (document.readyState === 'loading') {
@@ -266,6 +294,24 @@ JS_VISOR_LIVE <- "
                 window.open(href, '_blank');
                 return;
             }
+
+            // Enllaç relatiu a un altre capítol (p. ex. resultats.html#sec-x):
+            // l'obre l'app, si aquest capítol s'ha pujat
+            if (href && !/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('//')) {
+                const parts = href.split('#');
+                const fitxer = decodeURIComponent(parts[0].split('?')[0].split('/').pop());
+                if (/\\.html?$/i.test(fitxer)) {
+                    e.preventDefault();
+                    if (window.parent && window.parent.Shiny) {
+                        window.parent.Shiny.setInputValue('obrir_document', {
+                            nom: fitxer,
+                            ancora: parts[1] ? decodeURIComponent(parts[1]) : '',
+                            _timestamp: Date.now()
+                        });
+                    }
+                    return;
+                }
+            }
         }
 
         if (e.target.closest('.contenidor-notes') || e.target.closest('.nota-flotant-hyp')) return;
@@ -285,7 +331,7 @@ JS_VISOR_LIVE <- "
                 if (contenidor.querySelector('.textarea-simple')) return;
 
                 const editorDiv = document.createElement('div');
-                editorDiv.innerHTML = '<textarea class=\"textarea-simple\" placeholder=\"Escriu un comentari...\"></textarea><button class=\"btn-guardar\">Guardar</button><button class=\"btn-cancelar\">Cancel·lar</button>';
+                editorDiv.innerHTML = htmlEditorNota();
                 contenidor.appendChild(editorDiv);
 
                 const textarea = editorDiv.querySelector('.textarea-simple');
@@ -360,7 +406,7 @@ JS_VISOR_LIVE <- "
         if (contenidor.querySelector('.textarea-simple')) return;
 
         const editorDiv = document.createElement('div');
-        editorDiv.innerHTML = '<textarea class=\"textarea-simple\" placeholder=\"Escriu un comentari...\"></textarea><button class=\"btn-guardar\">Guardar</button><button class=\"btn-cancelar\">Cancel·lar</button>';
+        editorDiv.innerHTML = htmlEditorNota();
         contenidor.appendChild(editorDiv);
 
         const txtArea = editorDiv.querySelector('.textarea-simple');
@@ -437,7 +483,7 @@ JS_VISOR_LIVE <- "
         nota.appendChild(textNode);
 
         nota.setAttribute('data-id', id);
-        nota.title = 'Doble clic per esborrar';
+        nota.title = I18N_VISOR.nota_esborrar;
 
         nota.addEventListener('dblclick', function(e) {
             e.stopPropagation();
@@ -607,7 +653,12 @@ JS_EXPORTACIO_ESTATIC <- "
 </script>
 "
 
-ui_pagina <- dashboardPage(
+# Pàgina en l'idioma triat (idioma: ca, es, en)
+ui_pagina <- function(idioma) {
+  # Traduir amb l'idioma de la pàgina
+  tx <- function(clau, ...) tr(clau, idioma, ...)
+
+  dashboardPage(
   header = dashboardHeader(
     title = tags$div(
       style = "display: flex; align-items: center; gap: 12px;",
@@ -624,28 +675,33 @@ ui_pagina <- dashboardPage(
         ),
         tags$div(
           style = "font-size: 9px; font-weight: 400; letter-spacing: 1.5px; color: rgba(255,255,255,0.85); text-transform: uppercase;",
-          "versió pública · sense persistència"
+          tx("subtitol")
         )
       )
     )
   ),
   sidebar = dashboardSidebar(
     tags$div(style = "padding: 20px 15px;",
+      selector_idioma(idioma),
       tags$div(
         style = "background: rgba(255, 193, 7, 0.15); padding: 12px; border-radius: 6px; border-left: 4px solid #ffc107; margin-bottom: 15px;",
-        tags$div(style = "color: white; font-size: 12px; font-weight: 600; margin-bottom: 6px;", "⚠️ Avís important"),
+        tags$div(style = "color: white; font-size: 12px; font-weight: 600; margin-bottom: 6px;", tx("avis_titol")),
         tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; line-height: 1.4;",
-          "Els documents i anotacions NO es guarden al servidor. Quan tanques el navegador, tot desapareix."
+          tx("avis_text")
         )
       ),
-      textInput("nom_usuari", "👤 El teu nom:"),
+      textInput("nom_usuari", tx("nom_usuari")),
       hr(),
       tags$div(style = "margin-bottom: 10px;",
-        tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 5px; display: block;", "📁 Puja document"),
+        tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 5px; display: block;", tx("puja_doc")),
+        # Es poden pujar diversos fitxers alhora (p. ex. capítols d'un Quarto book)
         fileInput("pujar_html", NULL, accept = c("text/html", ".html", "application/pdf", ".pdf"),
-                  buttonLabel = "Seleccionar HTML/PDF",
-                  placeholder = "Cap fitxer seleccionat")
+                  multiple = TRUE,
+                  buttonLabel = tx("puja_boto"),
+                  placeholder = tx("puja_cap"))
       ),
+      # Cerca en tots els documents carregats
+      ui_cerca(tx),
       tags$div(style = "margin: 20px 0; border-top: 2px solid rgba(255,255,255,0.3);"),
 
       # === Secció IA ===
@@ -653,14 +709,15 @@ ui_pagina <- dashboardPage(
         style = "background: rgba(156, 39, 176, 0.2); padding: 12px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #9c27b0;",
         tags$div(
           style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;",
-          tags$label(style = "color: white; font-weight: 600; font-size: 13px; margin: 0;", "🤖 Assistent IA"),
+          tags$label(style = "color: white; font-weight: 600; font-size: 13px; margin: 0;", tx("ia_titol")),
           actionButton("toggle_ia_config_pub", "⚙️", class = "btn-xs",
                       style = "background: rgba(255,255,255,0.3); border: none; color: white; padding: 4px 8px; border-radius: 4px;")
         ),
         conditionalPanel(
           condition = "input.toggle_ia_config_pub % 2 == 1",
-          selectInput("ia_model_pub", "Model:",
-                     choices = c("Selecciona..." = "", "Gemini Flash (Google)" = "gemini", "Ollama Local" = "ollama"),
+          selectInput("ia_model_pub", tx("ia_model"),
+                     choices = setNames(c("", "gemini", "ollama"),
+                                        c(tx("ia_selecciona"), "Gemini Flash (Google)", "Ollama Local")),
                      selectize = FALSE),
           conditionalPanel(
             condition = "input.ia_model_pub == 'ollama'",
@@ -669,8 +726,8 @@ ui_pagina <- dashboardPage(
           conditionalPanel(
             condition = "input.ia_model_pub == 'gemini'",
             # Models gratuïts; "Automàtic" prova'ls per ordre si un està saturat
-            selectInput("gemini_model_pub", "Model Gemini:",
-                       choices = c(list("Automàtic (recomanat)" = "auto"), GEMINI_MODELS_GRATUITS),
+            selectInput("gemini_model_pub", tx("ia_model_gemini"),
+                       choices = c(setNames(list("auto"), tx("ia_automatic")), GEMINI_MODELS_GRATUITS),
                        selected = "auto",
                        selectize = FALSE),
             textInput("gemini_api_key_pub", "API Key:",
@@ -678,15 +735,16 @@ ui_pagina <- dashboardPage(
                      value = ""),
             tags$a(href = "https://makersuite.google.com/app/apikey", target = "_blank",
                   style = "color: white; font-size: 9px; text-decoration: underline;",
-                  "Obtenir API key gratuïta")
+                  tx("ia_obtenir_key"))
           ),
-          selectInput("ia_idioma_pub", "Idioma resposta / traducció:",
+          # Per defecte, la IA respon en l'idioma de la interfície
+          selectInput("ia_idioma_pub", tx("ia_idioma"),
                      choices = c("Català" = "catala", "Español" = "espanyol", "English" = "angles"),
-                     selected = "catala",
+                     selected = IDIOMA_IA[[idioma]],
                      selectize = FALSE),
-          numericInput( 
+          numericInput(
             "ia_max_paraules",
-            "Màx. paraules resposta:", 
+            tx("ia_max_paraules"),
             value = 200, 
             min = 1, 
             max = 1000),
@@ -697,37 +755,37 @@ ui_pagina <- dashboardPage(
           condition = "input.ia_model_pub == 'gemini'",
           tags$div(
             style = "color: #ffc107; font-size: 9px; margin-bottom: 6px;",
-            "⚠️ Gemini envia les dades a Google. No hi enganxis dades clíniques identificables; per a dades sensibles fes servir Ollama (local)."
+            tx("ia_avis_gemini")
           )
         ),
-        textAreaInput("text_resumir_pub", "Text a analitzar (opcional):",
-                     placeholder = "Enganxa text/dades d'informe, o escriu una pregunta...",
+        textAreaInput("text_resumir_pub", tx("ia_text"),
+                     placeholder = tx("ia_text_ph"),
                      rows = 3),
-        textAreaInput("ia_instruccio_pub", "Instrucció per a la IA:",
-                     placeholder = "Ex.: Quins gens surten sobreexpressats i què impliquen?",
+        textAreaInput("ia_instruccio_pub", tx("ia_instruccio"),
+                     placeholder = tx("ia_instruccio_ph"),
                      rows = 3),
         # Plantilles: només omplen el camp d'instrucció (editable)
         tags$div(style = "display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px;",
                  box(
                    background = "info", 
                    width = 12, 
-                   title = "Prompts predefinits",
+                   title = tx("ia_prompts"),
                    div(
                      style = "display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;",
-                     actionLink("plantilla_consulta", "💬 Consulta", style = "color: white; font-size: 11px; white-space: nowrap;"),
-                     actionLink("plantilla_resumir", "📝 Resumir", style = "color: white; font-size: 11px; white-space: nowrap;"),
-                     actionLink("plantilla_interpretar", "🔍 Interpretar", style = "color: white; font-size: 11px; white-space: nowrap;"),
-                     actionLink("plantilla_analitzar", "📊 Analitzar", style = "color: white; font-size: 11px; white-space: nowrap;"),
-                     actionLink("plantilla_recomanar", "💡 Recomanar", style = "color: white; font-size: 11px; white-space: nowrap;")
+                     actionLink("plantilla_consulta", tx("pl_consulta"), style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_resumir", tx("pl_resumir"), style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_interpretar", tx("pl_interpretar"), style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_analitzar", tx("pl_analitzar"), style = "color: white; font-size: 11px; white-space: nowrap;"),
+                     actionLink("plantilla_recomanar", tx("pl_recomanar"), style = "color: white; font-size: 11px; white-space: nowrap;")
                    )
                  )
         ),
-        checkboxInput("ia_anotar_pub", "Afegir resultat com a anotació", value = TRUE),
+        checkboxInput("ia_anotar_pub", tx("ia_anotar"), value = TRUE),
         tags$div(style = "display: flex; gap: 5px; margin-top: 5px;",
-          actionButton("executar_ia_pub", "▶ Executar",
+          actionButton("executar_ia_pub", tx("ia_executar"),
                       class = "btn-success btn-sm",
                       style = "width: 100%; font-weight: 600; font-size: 11px;"),
-          actionButton("traduir_ia_pub", "🌐 Traduir",
+          actionButton("traduir_ia_pub", tx("ia_traduir"),
                       class = "btn-info btn-sm",
                       style = "width: 100%; font-weight: 600; font-size: 11px;")),
         tags$div(id = "resum_resultat_pub",
@@ -735,8 +793,8 @@ ui_pagina <- dashboardPage(
       ),
 
       tags$div(style = "margin: 20px 0; border-top: 2px solid rgba(255,255,255,0.3);"),
-      tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 10px; display: block;", "💾 Descarregar"),
-      downloadButton("descarregar_html", "Descarregar HTML anotat",
+      tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 10px; display: block;", tx("descarregar_titol")),
+      downloadButton("descarregar_html", tx("descarregar_boto"),
                     icon = icon("download"),
                     class = "btn-success",
                     style = "width: 100%; margin: 0;"),
@@ -744,7 +802,7 @@ ui_pagina <- dashboardPage(
       textOutput("avis"),
       tags$div(
         style = "color: rgba(255,255,255,0.7); font-size: 9px; margin-top: 15px;",
-        "📊 Aquesta app registra estadístiques d'ús anònimes (ubicació aproximada per país i regió). No es desen IP ni continguts.",
+        tx("privacitat_us"),
         tags$br(),
         tags$a(href = "https://db-ip.com", target = "_blank",
                style = "color: rgba(255,255,255,0.7);", "IP Geolocation by DB-IP")
@@ -823,9 +881,11 @@ ui_pagina <- dashboardPage(
     ),
     useShinyjs(),
 
-    # Carregar JavaScript d'auto-interpretació
+    # Idioma i diccionari per al JS (abans d'auto_interpret.js, que el fa servir)
     tags$head(
-      tags$script(src = "auto_interpret.js")
+      script_idioma(idioma),
+      tags$script(src = "auto_interpret.js"),
+      script_cerca()
     ),
 
     box(
@@ -833,6 +893,8 @@ ui_pagina <- dashboardPage(
       status = NULL,
       solidHeader = FALSE,
       collapsible = FALSE,
+      uiOutput("selector_documents"),
+      uiOutput("resultats_cerca"),
       uiOutput("visor")
     ),
     tags$div(
@@ -840,9 +902,19 @@ ui_pagina <- dashboardPage(
       HTML('Comenta v1.0.0 | <a href="https://github.com/idisba/comenta" target="_blank" style="color: #007bff;">GitHub</a> | MIT License | IDISBA Bioinformàtica')
     )
   )
-)
+  )
+}
 
 server <- function(input, output, session) {
+
+  # Idioma de la interfície (l'envia script_idioma() en connectar-se)
+  idioma <- reactive(idioma_valid(input$idioma_ui))
+  # Traduir amb l'idioma de la sessió
+  tx <- function(clau, ...) tr(clau, idioma(), ...)
+  # Nom d'usuari o "Anònim" en l'idioma actual
+  nom_o_anonim <- function(nom) {
+    if (!is.null(nom) && trimws(nom) != "") trimws(nom) else tx("anonim")
+  }
 
   # Límit de paraules per a les respostes IA (valor per defecte si està buit o és invàlid)
   max_par <- function() {
@@ -872,15 +944,23 @@ server <- function(input, output, session) {
   })
 
   # Variables reactives de sessió (només en memòria)
-  document_html <- reactiveVal(NULL)
-  nom_document <- reactiveVal(NULL)
-  tipus_document <- reactiveVal(NULL) # "html" o "pdf"
+  # Documents carregats (p. ex. capítols d'un Quarto book), per nom de fitxer:
+  #   list(tipus = "html"/"pdf", html = text HTML, pdf_path = ruta temporal)
+  documents <- reactiveVal(list())
+  doc_actiu <- reactiveVal(NULL)  # nom del document visible
   # Comptador de pujades: força el re-render del visor encara que es torni a
   # pujar un fitxer amb el mateix nom
   versio_document <- reactiveVal(0)
-  pdf_base64 <- reactiveVal(NULL) # PDF codificat en base64
-  pdf_temp_path <- reactiveVal(NULL) # Ruta temporal del PDF
+  # Àncora (#id) on saltar en obrir un capítol des d'un enllaç
+  ancora_pendent <- reactiveVal(NULL)
 
+  # Document visible (o NULL)
+  doc_actual <- function() {
+    nom <- doc_actiu()
+    if (is.null(nom)) NULL else documents()[[nom]]
+  }
+
+  # Cada anotació porta el nom del document on s'ha fet
   anotacions <- reactiveVal(data.frame(
     id = character(),
     text = character(),
@@ -890,8 +970,15 @@ server <- function(input, output, session) {
     pagina = integer(),
     x = numeric(),
     y = numeric(),
+    document = character(),
     stringsAsFactors = FALSE
   ))
+
+  # Anotacions d'un document
+  notes_document <- function(nom) {
+    notes <- anotacions()
+    notes[notes$document == nom, , drop = FALSE]
+  }
 
   status <- reactiveVal("")
 
@@ -905,20 +992,20 @@ server <- function(input, output, session) {
       if (length(models) > 0) {
         model_recomanat <- ollama_model_recomanat()
 
-        selectInput("ollama_model_pub", "Model Ollama:",
+        selectInput("ollama_model_pub", tx("ia_model_ollama"),
                    choices = setNames(models, models),
                    selected = model_recomanat,
                    selectize = FALSE)
       } else {
         tags$div(
           style = "color: rgba(255,255,255,0.9); font-size: 10px; padding: 5px;",
-          "⚠️ Cap model instal·lat"
+          tx("ia_sense_models")
         )
       }
     } else {
       tags$div(
         style = "color: rgba(255,255,255,0.9); font-size: 10px; padding: 5px;",
-        "❌ Ollama no disponible"
+        tx("ia_ollama_no")
       )
     }
   })
@@ -930,7 +1017,7 @@ server <- function(input, output, session) {
     if (is.null(model) || model == "") {
       return(tags$div(
         style = "color: rgba(255,255,255,0.85); font-size: 9px; margin-top: 8px;",
-        "Selecciona un model per activar l'assistent IA"
+        tx("ia_sel_model")
       ))
     }
 
@@ -940,24 +1027,24 @@ server <- function(input, output, session) {
       if (is.null(api_key) || api_key == "") {
         return(tags$div(
           style = "color: #ffc107; font-size: 9px; margin-top: 8px;",
-          "⚠️ Introdueix l'API key de Gemini"
+          tx("ia_falta_key")
         ))
       } else {
         return(tags$div(
           style = "color: #4caf50; font-size: 9px; margin-top: 8px;",
-          "✅ Gemini configurat (gratuït, 1M tokens/mes)"
+          tx("ia_gemini_ok")
         ))
       }
     } else if (model == "ollama") {
       if (ia_ollama_disponible) {
         return(tags$div(
           style = "color: #4caf50; font-size: 9px; margin-top: 8px;",
-          "✅ Ollama disponible (100% local, privat)"
+          tx("ia_ollama_ok")
         ))
       } else {
         return(tags$div(
           style = "color: #ffc107; font-size: 9px; margin-top: 8px;",
-          "❌ Ollama no disponible"
+          tx("ia_ollama_no")
         ))
       }
     }
@@ -968,17 +1055,17 @@ server <- function(input, output, session) {
   config_ia <- function() {
     proveidor <- input$ia_model_pub
     if (is.null(proveidor) || proveidor == "") {
-      stop("Selecciona un model d'IA (⚙️ a la secció Assistent IA)")
+      stop(tx("err_sel_model"))
     }
     if (proveidor == "gemini") {
       api_key <- input$gemini_api_key_pub
-      if (is.null(api_key) || api_key == "") stop("Introdueix l'API key de Gemini")
+      if (is.null(api_key) || api_key == "") stop(tx("err_falta_key"))
       Sys.setenv(GEMINI_API_KEY = api_key)
       return(list(proveidor = "gemini", model = input$gemini_model_pub %||% "auto", nom = "Gemini"))
     }
-    if (!ia_ollama_disponible) stop("Ollama no està disponible")
+    if (!ia_ollama_disponible) stop(tx("err_ollama_no"))
     model <- input$ollama_model_pub
-    if (is.null(model) || model == "") stop("Selecciona un model d'Ollama")
+    if (is.null(model) || model == "") stop(tx("err_sel_ollama"))
     list(proveidor = "ollama", model = model, nom = model)
   }
 
@@ -990,12 +1077,17 @@ server <- function(input, output, session) {
     triat <- cfg$model %||% "auto"
     if (cfg$proveidor == "gemini" && triat != "auto" && triat != usat) {
       showNotification(
-        paste0("⚠️ ", triat, " no disponible ara mateix; s'ha fet servir ", usat),
+        tx("model_substitut", triat = triat, usat = usat),
         type = "warning", duration = 6
       )
     } else {
-      showNotification(paste0("✅ Fet amb ", usat), type = "message", duration = 4)
+      showNotification(tx("fet_amb", model = usat), type = "message", duration = 4)
     }
+  }
+
+  # Capçalera de les anotacions generades amb IA (indica el model que ha respost)
+  capcalera_ia <- function(resultat) {
+    paste0(tx("capcalera_ia", model = attr(resultat, "model") %||% tx("model_desconegut")), "\n")
   }
 
   # Convertir un valor R en literal JS segur (cometes, salts de línia...)
@@ -1031,7 +1123,7 @@ server <- function(input, output, session) {
         });
         if (!elementTrobat) {
           Shiny.setInputValue('ia_anotacio_error', {
-            error: 'No s\\'ha trobat el text al document', _timestamp: Date.now()
+            error: %s, _timestamp: Date.now()
           });
           return;
         }
@@ -1045,7 +1137,7 @@ server <- function(input, output, session) {
       } catch (e) {
         console.error('Error afegint anotació IA:', e);
       }
-    })();", js_str(text_buscar), js_str(resultat)))
+    })();", js_str(text_buscar), js_str(resultat), js_str(tx("text_no_trobat"))))
   }
 
   # Executar una crida IA amb barra de progrés, resultat i anotació opcional
@@ -1054,7 +1146,7 @@ server <- function(input, output, session) {
   executar_ia <- function(missatge, titol, crida, text_obligatori = TRUE, anotar = TRUE, accio = "") {
     text <- trimws(input$text_resumir_pub %||% "")
     if (text_obligatori && nchar(text) < 2) {
-      showNotification("⚠️ Escriu o enganxa el text", type = "warning", duration = 3)
+      showNotification(tx("avis_escriu_text"), type = "warning", duration = 3)
       return(invisible())
     }
     withProgress(message = missatge, value = 0.3, {
@@ -1063,12 +1155,12 @@ server <- function(input, output, session) {
         resultat <- crida(text, cfg)
         incProgress(0.6)
         mostrar_resultat_ia(titol, resultat)
-        if (anotar && isTRUE(input$ia_anotar_pub) && text != "") anotar_resultat_ia(text, resultat)
+        if (anotar && isTRUE(input$ia_anotar_pub) && text != "") anotar_resultat_ia(text, paste0(capcalera_ia(resultat), resultat))
         notificar_model(cfg, resultat, accio)
       }, error = function(e) {
         registrar_us(id_sessio, "error_ia", paste0(accio, " | ", conditionMessage(e)))
         showNotification(
-          HTML(paste0("<strong>❌ Error IA:</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
+          HTML(paste0("<strong>", tx("err_ia"), "</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
           type = "error", duration = 10
         )
       })
@@ -1078,7 +1170,7 @@ server <- function(input, output, session) {
   # Plantilles: omplen el camp d'instrucció (l'usuari la pot editar)
   lapply(names(PLANTILLES_IA), function(nom) {
     observeEvent(input[[paste0("plantilla_", nom)]], {
-      updateTextAreaInput(session, "ia_instruccio_pub", value = PLANTILLES_IA[[nom]])
+      updateTextAreaInput(session, "ia_instruccio_pub", value = plantilles_ia(idioma())[[nom]])
     })
   })
 
@@ -1089,13 +1181,13 @@ server <- function(input, output, session) {
     instruccio <- trimws(input$ia_instruccio_pub %||% "")
     text <- trimws(input$text_resumir_pub %||% "")
     if (instruccio == "" && text == "") {
-      showNotification("⚠️ Escriu una consulta o un text a analitzar", type = "warning", duration = 3)
+      showNotification(tx("avis_escriu_cons"), type = "warning", duration = 3)
       return()
     }
     consulta <- es_consulta(text, instruccio)
     executar_ia(
-      if (consulta) "💬 Consultant la IA..." else "🤖 Analitzant amb IA...",
-      if (consulta) "💬 Resposta a la consulta:" else "🤖 Resposta:",
+      if (consulta) tx("prog_consulta") else tx("prog_analisi"),
+      if (consulta) tx("titol_consulta") else tx("titol_resposta"),
       function(text, cfg) {
         consulta_ia(text, instruccio, cfg$proveidor, cfg$model,
                     idioma = input$ia_idioma_pub %||% "catala",
@@ -1109,7 +1201,7 @@ server <- function(input, output, session) {
 
   # Traduir (sense límit de paraules)
   observeEvent(input$traduir_ia_pub, {
-    executar_ia("🌐 Traduint...", "🌐 Traducció:", function(text, cfg) {
+    executar_ia(tx("prog_traduccio"), tx("titol_traduccio"), function(text, cfg) {
       traduir_ia(text, cfg$proveidor, cfg$model,
                  idioma_desti = input$ia_idioma_pub %||% "catala")
     }, accio = "traduccio")
@@ -1121,9 +1213,9 @@ server <- function(input, output, session) {
 
     showNotification(
       HTML(paste0(
-        "<strong>⚠️ No s'ha pogut afegir automàticament</strong><br>",
-        input$ia_anotacio_error$error, "<br><br>",
-        "<small>Pots copiar el resum manualment i afegir-lo clicant l'element del document</small>"
+        "<strong>", tx("anot_no_afegida"), "</strong><br>",
+        htmltools::htmlEscape(input$ia_anotacio_error$error), "<br><br>",
+        "<small>", tx("anot_manual"), "</small>"
       )),
       type = "warning",
       duration = 8
@@ -1141,15 +1233,15 @@ server <- function(input, output, session) {
     accio <- element$accio %||% "lliure"
 
     missatge <- switch(accio,
-      interpretar = "🔍 Interpretant",
-      analitzar   = "📊 Analitzant",
-      recomanar   = "💡 Generant recomanacions",
-      resumir     = "📝 Resumint",
-      traduir     = "🌐 Traduint",
-      "🤖 Consultant la IA"
+      interpretar = tx("prog_interpretar"),
+      analitzar   = tx("prog_analitzar"),
+      recomanar   = tx("prog_recomanar"),
+      resumir     = tx("prog_resumir"),
+      traduir     = tx("prog_traduccio"),
+      tx("prog_consulta")
     )
 
-    withProgress(message = paste0(missatge, "..."), value = 0.3, {
+    withProgress(message = missatge, value = 0.3, {
       tryCatch({
         cfg <- config_ia()
         idioma <- input$ia_idioma_pub %||% "catala"
@@ -1158,9 +1250,9 @@ server <- function(input, output, session) {
           resultat <- traduir_ia(element$dades, cfg$proveidor, cfg$model, idioma_desti = idioma)
         } else {
           # Instrucció: la lliure enviada des de l'element o la plantilla de l'acció
-          instruccio <- if (accio == "lliure") element$instruccio else PLANTILLES_IA[[accio]]
+          instruccio <- if (accio == "lliure") element$instruccio else plantilles_ia(idioma())[[accio]]
           if (is.null(instruccio) || trimws(instruccio) == "") {
-            stop("Escriu una instrucció a la secció 🤖 Assistent IA")
+            stop(tx("err_falta_instr"))
           }
           # Indicar el tipus de contingut (taula, gràfic, secció...) al model
           contingut <- paste0("[Tipus de contingut: ", element$tipus_dades %||% "general", "]\n", element$dades)
@@ -1172,8 +1264,9 @@ server <- function(input, output, session) {
 
         if (!is.null(resultat) && nchar(resultat) > 0) {
           runjs(sprintf(
-            "mostrarResultatInterpretacio(%s, %s, %s);",
-            js_str(element$element_id), js_str(a_html(resultat)), js_str(accio)
+            "mostrarResultatInterpretacio(%s, %s, %s, %s);",
+            js_str(element$element_id), js_str(a_html(resultat)), js_str(accio),
+            js_str(capcalera_ia(resultat))
           ))
           notificar_model(cfg, resultat, paste0("element:", accio))
         }
@@ -1182,7 +1275,7 @@ server <- function(input, output, session) {
         registrar_us(id_sessio, "error_ia", paste0("element:", accio, " | ", conditionMessage(e)))
         runjs(sprintf("amagarLoadingElement(%s);", js_str(element$element_id)))
         showNotification(
-          HTML(paste0("<strong>❌ Error:</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
+          HTML(paste0("<strong>", tx("err"), "</strong><br>", gsub("\n", "<br>", htmltools::htmlEscape(conditionMessage(e))))),
           type = "error", duration = 10
         )
       })
@@ -1192,102 +1285,196 @@ server <- function(input, output, session) {
   # Fer accessible el directori www
   addResourcePath("www", normalizePath("www"))
 
-  # Pujar document
+  # Pujar documents (un o diversos: p. ex. els capítols d'un Quarto book)
+  # Els documents nous s'afegeixen als que ja hi ha; si un nom ja existeix,
+  # se substitueix i se n'esborren les anotacions (els índexs ja no casarien).
   observeEvent(input$pujar_html, {
     req(input$pujar_html)
+    fitxers <- input$pujar_html
 
     tryCatch({
-      extension <- tolower(tools::file_ext(input$pujar_html$name))
-      registrar_us(id_sessio, "document", extension)
+      docs <- documents()
+      notes <- anotacions()
 
-      if (extension == "pdf") {
-        # Guardar PDF temporalment
-        pdf_temp <- file.path(dir_temp_session, input$pujar_html$name)
-        file.copy(input$pujar_html$datapath, pdf_temp, overwrite = TRUE)
+      for (i in seq_len(nrow(fitxers))) {
+        nom <- basename(fitxers$name[i])
+        extension <- tolower(tools::file_ext(nom))
+        registrar_us(id_sessio, "document", extension)
 
-        # També guardar en base64 per exportació
-        pdf_data <- base64enc::base64encode(pdf_temp)
-        pdf_base64(pdf_data)
-        pdf_temp_path(pdf_temp)
-        document_html(NULL)
-        tipus_document("pdf")
-        status(paste0("✅ PDF carregat: ", input$pujar_html$name))
-      } else {
-        # Carregar HTML
-        html_content <- paste(readLines(input$pujar_html$datapath, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-        document_html(html_content)
-        pdf_base64(NULL)
-        pdf_temp_path(NULL)
-        tipus_document("html")
-        status(paste0("✅ HTML carregat: ", input$pujar_html$name))
+        if (extension == "pdf") {
+          # Guardar el PDF a la carpeta temporal de la sessió (el serveix el visor)
+          pdf_temp <- file.path(dir_temp_session, nom)
+          file.copy(fitxers$datapath[i], pdf_temp, overwrite = TRUE)
+          docs[[nom]] <- list(tipus = "pdf", html = NULL, pdf_path = pdf_temp,
+                              text_cerca = text_cerca_pdf(pdf_temp))
+        } else {
+          html_content <- paste(readLines(fitxers$datapath[i], warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+          docs[[nom]] <- list(tipus = "html", html = html_content, pdf_path = NULL,
+                              text_cerca = text_cerca_html(html_content))
+        }
+
+        # Substitució: treure les anotacions antigues d'aquest document
+        n_velles <- sum(notes$document == nom)
+        if (n_velles > 0) {
+          notes <- notes[notes$document != nom, , drop = FALSE]
+          showNotification(tx("doc_substituit", nom = nom, n = n_velles), type = "warning", duration = 6)
+        }
       }
 
-      nom_document(input$pujar_html$name)
+      documents(docs)
+      anotacions(notes)
+      # Mostrar el primer dels fitxers pujats
+      ancora_pendent(NULL)
+      doc_actiu(basename(fitxers$name[1]))
       versio_document(versio_document() + 1)
 
-      # Reiniciar anotacions
-      anotacions(data.frame(
-        id = character(),
-        text = character(),
-        element_idx = integer(),
-        usuari = character(),
-        tipus = character(),
-        pagina = integer(),
-        x = numeric(),
-        y = numeric(),
-        stringsAsFactors = FALSE
-      ))
+      if (nrow(fitxers) > 1) {
+        status(tx("status_n_docs", n = nrow(fitxers)))
+      } else if (docs[[doc_actiu()]]$tipus == "pdf") {
+        status(tx("status_pdf", nom = doc_actiu()))
+      } else {
+        status(tx("status_html", nom = doc_actiu()))
+      }
 
     }, error = function(e) {
-      status(paste0("❌ Error: ", conditionMessage(e)))
+      status(tx("status_error", missatge = conditionMessage(e)))
     })
   })
 
-  # Generar HTML dinàmic (només al carregar document, no per cada anotació)
-  generar_html_visor <- function() {
-    req(document_html())
+  # --- Navegació entre documents ---
 
-    html_base <- document_html()
-    # Obtenir anotacions guardades
-    notes <- anotacions()
+  # Selector de document (només quan n'hi ha més d'un)
+  output$selector_documents <- renderUI({
+    noms <- names(documents())
+    actiu <- doc_actiu()
+    if (length(noms) < 2 || is.null(actiu)) return(NULL)
+    pos <- match(actiu, noms)
 
-    usuari <- if (!is.null(input$nom_usuari) && input$nom_usuari != "") {
-      trimws(input$nom_usuari)
-    } else {
-      "Anònim"
+    tags$div(
+      style = "display: flex; align-items: center; gap: 8px; margin-bottom: 10px;",
+      tags$span(style = "font-weight: 600; color: #2c3e50; white-space: nowrap;", tx("doc_label")),
+      actionButton("doc_anterior", "◀", class = "btn-sm", title = tx("doc_anterior"),
+                   disabled = if (pos == 1) "disabled"),
+      tags$div(
+        style = "flex: 1; min-width: 200px;",
+        selectInput("document_actiu", NULL, choices = noms, selected = actiu,
+                    width = "100%", selectize = FALSE)
+      ),
+      actionButton("doc_seguent", "▶", class = "btn-sm", title = tx("doc_seguent"),
+                   disabled = if (pos == length(noms)) "disabled"),
+      tags$span(style = "color: #6c757d; font-size: 12px; white-space: nowrap;",
+                tx("doc_comptador", pos = pos, total = length(noms)))
+    )
+  })
+
+  # Canviar de document (selector o botons)
+  canviar_document <- function(nom) {
+    if (!is.null(nom) && nom %in% names(documents()) && !identical(nom, doc_actiu())) {
+      doc_actiu(nom)
     }
+  }
+  observeEvent(input$document_actiu, {
+    ancora_pendent(NULL)
+    canviar_document(input$document_actiu)
+  })
+  observeEvent(input$doc_anterior, {
+    noms <- names(documents())
+    pos <- match(doc_actiu(), noms)
+    if (!is.na(pos) && pos > 1) {
+      ancora_pendent(NULL)
+      canviar_document(noms[pos - 1])
+    }
+  })
+  observeEvent(input$doc_seguent, {
+    noms <- names(documents())
+    pos <- match(doc_actiu(), noms)
+    if (!is.na(pos) && pos < length(noms)) {
+      ancora_pendent(NULL)
+      canviar_document(noms[pos + 1])
+    }
+  })
+
+  # Enllaç a un altre capítol des del document (p. ex. resultats.html#sec-x)
+  observeEvent(input$obrir_document, {
+    nom <- input$obrir_document$nom
+    ancora <- input$obrir_document$ancora %||% ""
+    req(nom)
+
+    if (!nom %in% names(documents())) {
+      showNotification(tx("capitol_no_carregat", nom = nom), type = "warning", duration = 6)
+      return()
+    }
+    if (identical(nom, doc_actiu())) {
+      # Mateix document: només saltar a l'àncora
+      if (ancora != "") {
+        runjs(sprintf(
+          "(function() { var f = document.getElementById('iframe_document'); if (!f) return;
+             var el = f.contentDocument.getElementById(%s); if (el) el.scrollIntoView({ behavior: 'smooth' }); })();",
+          js_str(ancora)
+        ))
+      }
+      return()
+    }
+    ancora_pendent(if (ancora != "") ancora else NULL)
+    doc_actiu(nom)
+  })
+
+  # --- Cerca en tots els documents (R/cerca.R) ---
+  servidor_cerca(
+    input, output, session,
+    textos = reactive(lapply(documents(), function(d) list(tipus = d$tipus, text = d$text_cerca))),
+    doc_actiu = doc_actiu,
+    obrir_doc = function(nom) {
+      ancora_pendent(NULL)
+      canviar_document(nom)
+    },
+    tx = tx,
+    registrar = function(esdeveniment, detall) registrar_us(id_sessio, esdeveniment, detall)
+  )
+
+  # --- Generació d'HTML ---
+
+  # Injectar un bloc JS/CSS abans de </body> (o al final si no n'hi ha)
+  injectar_js <- function(html_base, js_injectable) {
+    html_final <- sub("</body>", paste0(js_injectable, "</body>"), html_base, ignore.case = TRUE)
+    if (html_base == html_final) html_final <- paste0(html_base, js_injectable)
+    html_final
+  }
+
+  # HTML del visor per al document actiu (es genera en obrir-lo, no per cada anotació)
+  generar_html_visor <- function() {
+    doc <- doc_actual()
+    req(doc, doc$tipus == "html")
+
+    notes <- notes_document(doc_actiu())
+    usuari <- nom_o_anonim(input$nom_usuari)
 
     js_notes <- jsonlite::toJSON(notes, auto_unbox = FALSE)
     js_usuari <- jsonlite::toJSON(usuari, auto_unbox = TRUE)
+    js_ancora <- jsonlite::toJSON(ancora_pendent() %||% "", auto_unbox = TRUE)
+    # Textos de l'editor de notes en l'idioma actual
+    claus_visor <- c("nota_ph", "btn_guardar", "btn_cancelar", "nota_esborrar", "anonim")
+    js_i18n <- jsonlite::toJSON(setNames(lapply(claus_visor, tx), claus_visor), auto_unbox = TRUE)
 
     js_injectable <- sub("TEXT_JSON_NOTES", js_notes, JS_VISOR_LIVE, fixed = TRUE)
     js_injectable <- sub("TEXT_NOM_USUARI", js_usuari, js_injectable, fixed = TRUE)
+    js_injectable <- sub("TEXT_I18N_VISOR", js_i18n, js_injectable, fixed = TRUE)
+    js_injectable <- sub("TEXT_ANCORA", js_ancora, js_injectable, fixed = TRUE)
 
-    html_final <- sub("</body>", paste0(js_injectable, "</body>"), html_base, ignore.case = TRUE)
-    if(html_base == html_final) html_final <- paste0(html_base, js_injectable)
-
-    return(html_final)
+    injectar_js(doc$html, js_injectable)
   }
 
-  # Generar HTML estàtic per descàrrega
-  generar_html_estatic <- function() {
-    req(document_html())
-
-    html_base <- document_html()
-    notes <- anotacions()
-
-    js_notes <- jsonlite::toJSON(notes, auto_unbox = FALSE)
+  # HTML estàtic d'un document per a la descàrrega
+  generar_html_estatic <- function(nom) {
+    doc <- documents()[[nom]]
+    js_notes <- jsonlite::toJSON(notes_document(nom), auto_unbox = FALSE)
     js_injectable <- sub("TEXT_JSON_NOTES", js_notes, JS_EXPORTACIO_ESTATIC, fixed = TRUE)
-
-    html_final <- sub("</body>", paste0(js_injectable, "</body>"), html_base, ignore.case = TRUE)
-    if(html_base == html_final) html_final <- paste0(html_base, js_injectable)
-
-    return(html_final)
+    injectar_js(doc$html, js_injectable)
   }
 
-  # Generar HTML autònom amb PDF incrustat
-  generar_pdf_autonom <- function() {
-    req(pdf_base64())
+  # HTML autònom amb un PDF incrustat i les seves anotacions
+  generar_pdf_autonom <- function(nom) {
+    doc <- documents()[[nom]]
 
     tryCatch({
       # Llegir el template
@@ -1299,15 +1486,15 @@ server <- function(input, output, session) {
 
       template <- paste(readLines(template_path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 
-      pdf_data_uri <- paste0("data:application/pdf;base64,", pdf_base64())
+      pdf_data_uri <- paste0("data:application/pdf;base64,", base64enc::base64encode(doc$pdf_path))
 
-      # Obtenir anotacions PDF
-      notes <- anotacions()
-      notes_pdf <- notes[notes$tipus == "pdf", ]
+      # Anotacions PDF del document
+      notes_pdf <- notes_document(nom)
+      notes_pdf <- notes_pdf[notes_pdf$tipus == "pdf", , drop = FALSE]
 
       # Substituir placeholders
       html_final <- template
-      html_final <- gsub("{{TITLE}}", nom_document(), html_final, fixed = TRUE)
+      html_final <- gsub("{{TITLE}}", nom, html_final, fixed = TRUE)
       html_final <- gsub("{{NUM_ANNOTATIONS}}", nrow(notes_pdf), html_final, fixed = TRUE)
       html_final <- gsub("{{PDF_BASE64}}", pdf_data_uri, html_final, fixed = TRUE)
       html_final <- gsub("{{ANNOTATIONS_JSON}}",
@@ -1324,48 +1511,56 @@ server <- function(input, output, session) {
   # Mostrar visor
   output$visor <- renderUI({
     # Només re-renderitzar quan canvia el document, NO quan canvien anotacions
-    tipus_document()
-    nom_document()
+    doc_actiu()
     versio_document()
+    doc <- isolate(doc_actual())
 
-    if (is.null(tipus_document())) {
+    if (is.null(doc)) {
+      # Missatge inicial (es torna a dibuixar quan arriba l'idioma de la sessió)
       return(tags$div(
-        # style = "text-align: center; padding: 500px 20px;",
-        # Ho trec del gemini
         style="display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; text-align: center;",
-        tags$h3(style = "color: #95a5a6;", "📄 Puja un document HTML/PDF per començar"),
+        tags$h3(style = "color: #95a5a6;", tx("visor_buit_titol")),
         tags$p(style = "color: #bdc3c7; font-size: 14px;",
-               "Utilitza el selector de fitxers a la barra lateral")
+               tx("visor_buit_text"))
       ))
     }
 
-    if (isolate(tipus_document()) == "pdf") {
+    nom <- isolate(doc_actiu())
+
+    if (doc$tipus == "pdf") {
       # Visor PDF interactiu
-      nom_usuari_actual <- if (!is.null(isolate(input$nom_usuari)) && isolate(input$nom_usuari) != "") {
-        isolate(input$nom_usuari)
-      } else {
-        "Anònim"
-      }
+      nom_usuari_actual <- isolate(nom_o_anonim(input$nom_usuari))
 
       # URL relativa al PDF temporal
-      pdf_url <- paste0("temp/", session$token, "/", isolate(nom_document()))
+      pdf_url <- paste0("temp/", session$token, "/", nom)
 
       tags$iframe(
         id = "pdf_viewer",
+        `data-doc` = nom,
         src = paste0("www/pdf_viewer.html?file=", URLencode(pdf_url, reserved = TRUE),
-                     "&doc=", URLencode(isolate(nom_document()), reserved = TRUE),
-                     "&user=", URLencode(nom_usuari_actual, reserved = TRUE)),
+                     "&doc=", URLencode(nom, reserved = TRUE),
+                     "&user=", URLencode(nom_usuari_actual, reserved = TRUE),
+                     "&lang=", isolate(idioma())),
         style = "width: 100%; height: calc(100vh - 180px); border: 1px solid #dee2e6; background: white;"
       )
     } else {
       # Mostrar visor HTML - usar isolate per no regenerar amb cada anotació
+      html <- isolate(generar_html_visor())
+      isolate(ancora_pendent(NULL))
       tags$iframe(
         id = "iframe_document",
-        srcdoc = isolate(generar_html_visor()),
+        `data-doc` = nom,
+        srcdoc = html,
         style = "width: 100%; height: calc(100vh - 180px); border: 1px solid #dee2e6; background: white;"
       )
     }
   })
+
+  # Afegir una anotació al document actiu
+  afegir_anotacio <- function(fila) {
+    fila$document <- doc_actiu() %||% ""
+    anotacions(rbind(anotacions(), fila))
+  }
 
   # Guardar anotació HTML
   observeEvent(input$guardar_anotacio, {
@@ -1379,26 +1574,17 @@ server <- function(input, output, session) {
 
     req(dades$text)
 
-    usuari <- if (!is.null(input$nom_usuari) && input$nom_usuari != "") {
-      trimws(input$nom_usuari)
-    } else {
-      "Anònim"
-    }
-
-    notes_actuals <- anotacions()
-    nova_fila <- data.frame(
+    afegir_anotacio(data.frame(
       id = as.character(dades$id),
       text = as.character(dades$text),
       element_idx = as.integer(dades$element_idx),
-      usuari = as.character(usuari),
+      usuari = nom_o_anonim(input$nom_usuari),
       tipus = "html",
       pagina = NA_integer_,
       x = NA_real_,
       y = NA_real_,
       stringsAsFactors = FALSE
-    )
-
-    anotacions(rbind(notes_actuals, nova_fila))
+    ))
     cat("✅ Anotació guardada! Total anotacions:", nrow(anotacions()), "\n")
   })
 
@@ -1407,112 +1593,113 @@ server <- function(input, output, session) {
     dades <- input$guardar_anotacio_pdf
     req(dades$text)
 
-    usuari <- if (!is.null(input$nom_usuari) && input$nom_usuari != "") {
-      trimws(input$nom_usuari)
-    } else {
-      "Anònim"
-    }
-
-    notes_actuals <- anotacions()
-    nova_fila <- data.frame(
+    afegir_anotacio(data.frame(
       id = as.character(dades$id),
       text = as.character(dades$text),
       element_idx = NA_integer_,
-      usuari = as.character(usuari),
+      usuari = nom_o_anonim(input$nom_usuari),
       tipus = "pdf",
       pagina = as.integer(dades$pagina),
       x = as.numeric(dades$x),
       y = as.numeric(dades$y),
       stringsAsFactors = FALSE
-    )
-
-    anotacions(rbind(notes_actuals, nova_fila))
+    ))
   })
 
-  # Esborrar anotació PDF
+  # Esborrar una anotació (HTML o PDF) pel seu id
+  esborrar_anotacio <- function(target_id) {
+    notes_actuals <- anotacions()
+    anotacions(notes_actuals[notes_actuals$id != target_id, , drop = FALSE])
+  }
   observeEvent(input$esborrar_anotacio_pdf, {
     req(input$esborrar_anotacio_pdf$id)
-    target_id <- input$esborrar_anotacio_pdf$id
-    notes_actuals <- anotacions()
-
-    if (nrow(notes_actuals) > 0) {
-      notes_filtrades <- notes_actuals[notes_actuals$id != target_id, ]
-      anotacions(notes_filtrades)
-    }
+    esborrar_anotacio(input$esborrar_anotacio_pdf$id)
   })
-
-  # Esborrar anotació
   observeEvent(input$id_a_esborrar, {
     req(input$id_a_esborrar$id)
-    target_id <- input$id_a_esborrar$id
-    notes_actuals <- anotacions()
-
-    if (nrow(notes_actuals) > 0) {
-      notes_filtrades <- notes_actuals[notes_actuals$id != target_id, ]
-      anotacions(notes_filtrades)
-    }
+    esborrar_anotacio(input$id_a_esborrar$id)
   })
 
-  # Enviar anotacions PDF existents al visor
+  # Enviar al visor PDF les anotacions existents del document
   observeEvent(input$request_annotations_pdf, {
     req(input$request_annotations_pdf$doc)
-    doc_name <- input$request_annotations_pdf$doc
+    notes_pdf <- notes_document(input$request_annotations_pdf$doc)
+    notes_pdf <- notes_pdf[notes_pdf$tipus == "pdf", , drop = FALSE]
+    if (nrow(notes_pdf) == 0) return()
 
-    notes <- anotacions()
+    # Convertir a llista per enviar
+    notes_list <- lapply(seq_len(nrow(notes_pdf)), function(i) {
+      list(
+        id = notes_pdf$id[i],
+        pagina = notes_pdf$pagina[i],
+        x = notes_pdf$x[i],
+        y = notes_pdf$y[i],
+        text = notes_pdf$text[i],
+        usuari = notes_pdf$usuari[i]
+      )
+    })
 
-    if (nrow(notes) > 0 && "tipus" %in% names(notes)) {
-      notes_pdf <- notes[notes$tipus == "pdf", ]
-
-      if (nrow(notes_pdf) > 0) {
-        # Convertir a llista per enviar
-        notes_list <- lapply(1:nrow(notes_pdf), function(i) {
-          list(
-            id = notes_pdf$id[i],
-            pagina = notes_pdf$pagina[i],
-            x = notes_pdf$x[i],
-            y = notes_pdf$y[i],
-            text = notes_pdf$text[i],
-            usuari = notes_pdf$usuari[i]
-          )
-        })
-
-        # Enviar via JavaScript a l'iframe
-        js_code <- sprintf(
-          "var iframe = document.getElementById('pdf_viewer');
-           if (iframe && iframe.contentWindow) {
-             iframe.contentWindow.postMessage({
-               type: 'annotations',
-               annotations: %s
-             }, '*');
-           }",
-          jsonlite::toJSON(notes_list, auto_unbox = TRUE)
-        )
-
-        shinyjs::runjs(js_code)
-      }
-    }
+    # Enviar via JavaScript a l'iframe
+    shinyjs::runjs(sprintf(
+      "var iframe = document.getElementById('pdf_viewer');
+       if (iframe && iframe.contentWindow) {
+         iframe.contentWindow.postMessage({
+           type: 'annotations',
+           annotations: %s
+         }, '*');
+       }",
+      jsonlite::toJSON(notes_list, auto_unbox = TRUE)
+    ))
   })
 
-  
-  # Descarregar HTML anotat
+  # Escriure un document anotat a disc (HTML estàtic o PDF autònom)
+  escriure_document_anotat <- function(nom, fitxer) {
+    if (documents()[[nom]]$tipus == "pdf") {
+      writeLines(generar_pdf_autonom(nom), fitxer, useBytes = TRUE)
+    } else {
+      writeLines(generar_html_estatic(nom), fitxer, useBytes = TRUE)
+    }
+  }
+
+  # Descarregar: un document -> HTML anotat; diversos -> ZIP amb tots.
+  # Dins del ZIP es conserven els noms originals perquè els enllaços entre
+  # capítols continuïn funcionant.
   output$descarregar_html <- downloadHandler(
     filename = function() {
-      if (!is.null(nom_document())) {
-        nom_base <- tools::file_path_sans_ext(nom_document())
-        paste0(nom_base,"_",Sys.Date(), "_anotat.html")
+      noms <- names(documents())
+      if (length(noms) > 1) {
+        paste0("comenta_anotat_", Sys.Date(), ".zip")
+      } else if (length(noms) == 1) {
+        paste0(tools::file_path_sans_ext(noms[1]), "_", Sys.Date(), "_anotat.html")
       } else {
         "document_anotat.html"
       }
     },
     content = function(file) {
-      registrar_us(id_sessio, "descarrega", tipus_document())
-      if (tipus_document() == "pdf") {
-        # Generar HTML autònom amb PDF incrustat
-        writeLines(generar_pdf_autonom(), file, useBytes = TRUE)
-      } else {
-        # Generar HTML estàtic
-        writeLines(generar_html_estatic(), file)
+      noms <- names(documents())
+      req(length(noms) > 0)
+      registrar_us(id_sessio, "descarrega", paste0(length(noms), " document(s)"))
+
+      if (length(noms) == 1) {
+        escriure_document_anotat(noms[1], file)
+        return(invisible())
       }
+
+      dir_zip <- file.path(tempdir(), paste0("zip_", session$token))
+      unlink(dir_zip, recursive = TRUE)
+      dir.create(dir_zip)
+      on.exit(unlink(dir_zip, recursive = TRUE), add = TRUE)
+
+      fitxers <- vapply(noms, function(nom) {
+        # Els PDF es descarreguen com a HTML autònom
+        sortida <- if (documents()[[nom]]$tipus == "pdf") paste0(tools::file_path_sans_ext(nom), ".html") else nom
+        escriure_document_anotat(nom, file.path(dir_zip, sortida))
+        sortida
+      }, character(1))
+
+      dir_abans <- setwd(dir_zip)
+      on.exit(setwd(dir_abans), add = TRUE)
+      utils::zip(file, fitxers, flags = "-q")
     }
   )
 
@@ -1522,8 +1709,9 @@ server <- function(input, output, session) {
 # UI com a funció: la petició inicial de la pàgina porta les capçaleres reals
 # (IP via Apache, navegador) que Shiny Server no passa a la sessió websocket.
 # script_registre() n'envia a la sessió només dades derivades, mai la IP.
+# L'idioma surt de ?lang=xx o de l'idioma del navegador (veure idioma_peticio()).
 ui <- function(req) {
-  tagList(ui_pagina, script_registre(req))
+  tagList(ui_pagina(idioma_peticio(req)), script_registre(req))
 }
 
 shinyApp(ui = ui, server = server)

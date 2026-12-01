@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>PDF</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; background: #e5e7eb; }
+
+  /* Barra superior: zoom, pàgina, obrir al navegador */
+  #barra {
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    background: #2c3e50; color: white; font-size: 13px; flex-shrink: 0;
+  }
+  #barra button, #barra a {
+    background: rgba(255,255,255,0.15); color: white; border: none; border-radius: 4px;
+    padding: 4px 10px; cursor: pointer; font-size: 13px; text-decoration: none;
+  }
+  #barra button:hover, #barra a:hover { background: rgba(255,255,255,0.3); }
+  #barra .espai { flex: 1; }
+  #zoom-valor { min-width: 48px; text-align: center; }
+
+  #contenidor { flex: 1; overflow: auto; position: relative; }
+  #pagines { display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 16px; }
+  .pagina { position: relative; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+  .pagina canvas { display: block; }
+  #missatge { padding: 40px; text-align: center; color: #555; }
+
+  /* Capa de text de PDF.js (text transparent, només per seleccionar) */
+  .textLayer {
+    position: absolute; inset: 0; overflow: hidden; line-height: 1;
+    text-align: initial; text-size-adjust: none; forced-color-adjust: none;
+    transform-origin: 0 0; z-index: 2;
+  }
+  .textLayer span, .textLayer br {
+    color: transparent; position: absolute; white-space: pre;
+    cursor: text; transform-origin: 0% 0%;
+  }
+  .textLayer span.markedContent { top: 0; height: 0; }
+  .textLayer ::selection { background: rgba(0, 100, 255, 0.3); }
+  .textLayer br::selection { background: transparent; }
+  .textLayer .endOfContent {
+    display: block; position: absolute; inset: 100% 0 0; z-index: -1;
+    cursor: default; user-select: none;
+  }
+  .textLayer .endOfContent.active { top: 0; }
+  /* Aparicions de la cerca (el text de la capa és transparent) */
+  .textLayer mark.comenta-cerca { background: rgba(255, 224, 102, 0.6); color: transparent; }
+  .textLayer mark.comenta-cerca.actual { background: rgba(255, 150, 50, 0.6); outline: 2px solid #ff9632; }
+
+  /* Barreta flotant sobre la selecció */
+  #barra-seleccio {
+    position: fixed; display: none; z-index: 1000; gap: 2px; padding: 4px;
+    background: #2c3e50; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+  }
+  #barra-seleccio button {
+    background: none; border: none; color: white; padding: 5px 9px; border-radius: 5px;
+    cursor: pointer; font-size: 13px; white-space: nowrap;
+  }
+  #barra-seleccio button:hover { background: rgba(255,255,255,0.2); }
+</style>
+</head>
+<body>
+  <div id="barra">
+    <button id="zoom-menys">−</button>
+    <span id="zoom-valor">100%</span>
+    <button id="zoom-mes">+</button>
+    <button id="zoom-ajustar">↔</button>
+    <span class="espai"></span>
+    <span id="info-pagina"></span>
+    <span class="espai"></span>
+    <a id="obrir-nav" target="_blank" rel="noopener">↗</a>
+  </div>
+  <div id="contenidor">
+    <div id="missatge"></div>
+    <div id="pagines"></div>
+  </div>
+  <div id="barra-seleccio"></div>
+
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  // --- Traduccions (diccionari de l'app pare; si no, català) ---
+  const I18N_CA = {
+    pdf_carregant: '⏳ Carregant PDF...', pdf_error: '❌ Error carregant PDF',
+    pdf_sense: "No s'ha especificat cap PDF", pdf_zoom_menys: 'Reduir', pdf_zoom_mes: 'Ampliar',
+    pdf_ajustar: "Ajustar a l'amplada", pdf_obrir_nav: 'Obrir al navegador',
+    sel_analitzar: 'Analitzar', sel_resumir: 'Resumir', sel_traduir: 'Traduir',
+    sel_comentar: 'Comentar', sel_omplir: 'Copiar a «Text a buscar»'
+  };
+  const I18N = (function() {
+    try { return (window.parent && window.parent.COMENTA_I18N) || {}; } catch (e) { return {}; }
+  })();
+  function tr(clau) { return I18N[clau] !== undefined ? I18N[clau] : (I18N_CA[clau] || clau); }
+
+  // --- Paràmetres ---
+  const params = new URLSearchParams(window.location.search);
+  const fitxer = params.get('file');
+  const nomDoc = params.get('doc') || '';
+  document.documentElement.lang = params.get('lang') || 'ca';
+
+  const elPagines = document.getElementById('pagines');
+  const elContenidor = document.getElementById('contenidor');
+  const elMissatge = document.getElementById('missatge');
+  const elInfoPagina = document.getElementById('info-pagina');
+  const elZoom = document.getElementById('zoom-valor');
+
+  document.getElementById('zoom-menys').title = tr('pdf_zoom_menys');
+  document.getElementById('zoom-mes').title = tr('pdf_zoom_mes');
+  document.getElementById('zoom-ajustar').title = tr('pdf_ajustar');
+  const enllacObrir = document.getElementById('obrir-nav');
+  enllacObrir.textContent = '↗ ' + tr('pdf_obrir_nav');
+  if (fitxer) enllacObrir.href = fitxer;
+
+  let pdfDoc = null;
+  let escala = null;          // null = ajustar a l'amplada
+  let escalaEfectiva = 1;
+  let pagines = [];           // { num, div, promesa }
+  let observador = null;
+
+  // Pàgina on era l'usuari (es conserva quan es torna a generar el PDF)
+  function memoria() {
+    try {
+      window.parent.__comentaPaginaPdf = window.parent.__comentaPaginaPdf || {};
+      return window.parent.__comentaPaginaPdf;
+    } catch (e) { return {}; }
+  }
+
+  function paginaActual() {
+    const dalt = elContenidor.scrollTop + elContenidor.clientHeight / 3;
+    let actual = 1;
+    for (const p of pagines) {
+      if (p.div.offsetTop <= dalt) actual = p.num; else break;
+    }
+    return actual;
+  }
+
+  function anarAPagina(num) {
+    const p = pagines[num - 1];
+    if (p) elContenidor.scrollTop = p.div.offsetTop - 8;
+  }
+
+  // --- Construir les pàgines (buides; es dibuixen quan són a la vista) ---
+  async function construir(paginaInicial) {
+    if (observador) observador.disconnect();
+    elPagines.innerHTML = '';
+    pagines = [];
+
+    const primera = await pdfDoc.getPage(1);
+    const ampladaDisponible = elContenidor.clientWidth - 40;
+    escalaEfectiva = escala || Math.max(0.3, ampladaDisponible / primera.getViewport({ scale: 1 }).width);
+    elZoom.textContent = Math.round(escalaEfectiva * 100) + '%';
+
+    observador = new IntersectionObserver(entrades => {
+      entrades.forEach(e => {
+        if (e.isIntersecting) dibuixarPagina(pagines[Number(e.target.dataset.num) - 1]);
+      });
+    }, { root: elContenidor, rootMargin: '600px 0px' });
+
+    for (let num = 1; num <= pdfDoc.numPages; num++) {
+      const pagina = num === 1 ? primera : await pdfDoc.getPage(num);
+      const vp = pagina.getViewport({ scale: escalaEfectiva });
+      const div = document.createElement('div');
+      div.className = 'pagina';
+      div.dataset.num = num;
+      div.style.width = Math.floor(vp.width) + 'px';
+      div.style.height = Math.floor(vp.height) + 'px';
+      div.style.setProperty('--scale-factor', escalaEfectiva);
+      elPagines.appendChild(div);
+      pagines.push({ num, div, promesa: null });
+      observador.observe(div);
+    }
+    elInfoPagina.textContent = '1 / ' + pdfDoc.numPages;
+    if (paginaInicial > 1) anarAPagina(paginaInicial);
+  }
+
+  // Retorna una promesa que es resol quan la pàgina (i la capa de text) és dibuixada
+  function dibuixarPagina(p) {
+    if (!p) return Promise.resolve();
+    if (!p.promesa) p.promesa = dibuixar(p);
+    return p.promesa;
+  }
+  async function dibuixar(p) {
+    const pagina = await pdfDoc.getPage(p.num);
+    const vp = pagina.getViewport({ scale: escalaEfectiva });
+
+    // Canvas a resolució de pantalla (nítid en pantalles retina)
+    const ratio = window.devicePixelRatio || 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width * ratio);
+    canvas.height = Math.floor(vp.height * ratio);
+    canvas.style.width = Math.floor(vp.width) + 'px';
+    canvas.style.height = Math.floor(vp.height) + 'px';
+    p.div.appendChild(canvas);
+    await pagina.render({
+      canvasContext: canvas.getContext('2d'),
+      viewport: vp,
+      transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null
+    }).promise;
+
+    // Capa de text seleccionable
+    const capa = document.createElement('div');
+    capa.className = 'textLayer';
+    p.div.appendChild(capa);
+    await pdfjsLib.renderTextLayer({
+      textContentSource: await pagina.getTextContent(),
+      container: capa,
+      viewport: vp,
+      textDivs: []
+    }).promise;
+    const fi = document.createElement('div');
+    fi.className = 'endOfContent';
+    capa.appendChild(fi);
+    // Evita que la selecció salti en arrossegar per espais buits
+    capa.addEventListener('mousedown', () => fi.classList.add('active'));
+  }
+  document.addEventListener('mouseup', () => {
+    document.querySelectorAll('.endOfContent.active').forEach(el => el.classList.remove('active'));
+  });
+
+  // --- Cerca: ressaltar una aparició (la crida l'app pare amb comentaAnarCerca;
+  // les funcions de marcar són de la pàgina pare) ---
+  window.comentaRessaltarPdf = async function(cerca) {
+    const pare = window.parent;
+    const p = pagines[cerca.pagina - 1];
+    if (!p) return;
+    anarAPagina(cerca.pagina);
+    await dibuixarPagina(p);
+    pare.comentaTreureMarques(document);
+    const capa = p.div.querySelector('.textLayer');
+    const marques = capa ? pare.comentaMarcar(capa, cerca) : [];
+    pare.comentaEnfocar(marques, cerca.k);
+  };
+
+  // --- Zoom ---
+  async function canviarZoom(nova) {
+    const pag = paginaActual();
+    escala = nova;
+    await construir(pag);
+  }
+  document.getElementById('zoom-menys').onclick = () => canviarZoom(Math.max(0.3, escalaEfectiva / 1.2));
+  document.getElementById('zoom-mes').onclick = () => canviarZoom(Math.min(5, escalaEfectiva * 1.2));
+  document.getElementById('zoom-ajustar').onclick = () => canviarZoom(null);
+
+  let temporitzadorMida = null;
+  window.addEventListener('resize', () => {
+    if (escala !== null || !pdfDoc) return;
+    clearTimeout(temporitzadorMida);
+    temporitzadorMida = setTimeout(() => canviarZoom(null), 250);
+  });
+
+  elContenidor.addEventListener('scroll', () => {
+    amagarBarraSeleccio();
+    if (!pdfDoc) return;
+    const pag = paginaActual();
+    elInfoPagina.textContent = pag + ' / ' + pdfDoc.numPages;
+    memoria()[nomDoc] = pag;
+  });
+
+  // --- Barreta de selecció ---
+  const ACCIONS = [
+    { accio: 'analitzar', icona: '🔍', clau: 'sel_analitzar' },
+    { accio: 'resumir',   icona: '📝', clau: 'sel_resumir' },
+    { accio: 'traduir',   icona: '🌐', clau: 'sel_traduir' },
+    { accio: 'comentar',  icona: '💬', clau: 'sel_comentar' },
+    { accio: 'omplir',    icona: '➕', clau: 'sel_omplir' }
+  ];
+  const barraSel = document.getElementById('barra-seleccio');
+  ACCIONS.forEach(a => {
+    const boto = document.createElement('button');
+    // L'acció "omplir" només amb icona (el text llarg va al tooltip)
+    boto.textContent = a.accio === 'omplir' ? a.icona : a.icona + ' ' + tr(a.clau);
+    boto.title = tr(a.clau);
+    // mousedown sense focus: no es perd la selecció
+    boto.addEventListener('mousedown', e => e.preventDefault());
+    boto.addEventListener('click', () => enviarSeleccio(a.accio));
+    barraSel.appendChild(boto);
+  });
+
+  function textSeleccionat() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return '';
+    if (!elPagines.contains(sel.getRangeAt(0).commonAncestorContainer)) return '';
+    return sel.toString().replace(/\s+/g, ' ').trim();
+  }
+
+  function amagarBarraSeleccio() { barraSel.style.display = 'none'; }
+
+  document.addEventListener('mouseup', e => {
+    if (barraSel.contains(e.target)) return;
+    // Esperar que el navegador actualitzi la selecció
+    setTimeout(() => {
+      const text = textSeleccionat();
+      if (text.length < 2) { amagarBarraSeleccio(); return; }
+      const rect = window.getSelection().getRangeAt(0).getBoundingClientRect();
+      barraSel.style.display = 'flex';
+      const amplada = barraSel.offsetWidth;
+      const alcada = barraSel.offsetHeight;
+      let x = Math.min(Math.max(8, rect.left + rect.width / 2 - amplada / 2), window.innerWidth - amplada - 8);
+      let y = rect.bottom + 8;
+      if (y + alcada > window.innerHeight - 8) y = Math.max(8, rect.top - alcada - 8);
+      barraSel.style.left = x + 'px';
+      barraSel.style.top = y + 'px';
+    }, 10);
+  });
+
+  function enviarSeleccio(accio) {
+    const text = textSeleccionat();
+    amagarBarraSeleccio();
+    if (!text) return;
+    try {
+      window.parent.Shiny.setInputValue('seleccio_pdf', {
+        text: text, accio: accio, doc: nomDoc, t: Date.now()
+      }, { priority: 'event' });
+    } catch (e) {
+      console.error('No es pot enviar la selecció a Shiny:', e);
+    }
+    window.getSelection().removeAllRanges();
+  }
+
+  // --- Iniciar ---
+  async function iniciar() {
+    if (!fitxer) { elMissatge.textContent = tr('pdf_sense'); return; }
+    elMissatge.textContent = tr('pdf_carregant');
+    try {
+      pdfDoc = await pdfjsLib.getDocument(fitxer).promise;
+      elMissatge.style.display = 'none';
+      await construir(memoria()[nomDoc] || 1);
+      window.comentaPdfLlest = true;
+    } catch (e) {
+      console.error(e);
+      elMissatge.textContent = tr('pdf_error') + ': ' + e.message;
+    }
+  }
+  iniciar();
+</script>
+</body>
+</html>

@@ -5,6 +5,27 @@
 
 console.log('📦 auto_interpret.js carregat!');
 
+// ============================================================
+// TRADUCCIONS
+// ============================================================
+// L'app defineix window.COMENTA_I18N (diccionari de R/i18n.R) segons l'idioma.
+// tr('clau', {var: valor}) substitueix les variables {var} del text.
+function tr(clau, valors) {
+  let dicc = window.COMENTA_I18N || {};
+  let text = (dicc[clau] !== undefined) ? dicc[clau] : clau;
+  if (valors) {
+    Object.keys(valors).forEach(function(k) {
+      text = text.split('{' + k + '}').join(valors[k]);
+    });
+  }
+  return text;
+}
+
+// Escapar text per inserir-lo dins d'HTML
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 // Temporitzador pendent de processament (debounce entre càrregues seguides)
 let temporitzadorProcessament = null;
 
@@ -21,6 +42,8 @@ window.processarDocumentAutoInterpret = function processarDocument(origen) {
     iframe = document.querySelector('iframe');
   }
   if (!iframe || !iframe.isConnected) return;
+  // El visor PDF té la seva pròpia barra de selecció
+  if (iframe.id === 'pdf_viewer') return;
 
   let doc;
   try {
@@ -765,10 +788,10 @@ function crearToolbar(tipus, elementId, taulaAssociada, tag) {
 
   // Label segons tipus
   let labelText = {
-    'taula': '📊 Taula',
-    'grafic': '📈 Gràfic',
-    'text': '📝 Text'
-  }[tipus] || '📄 Element';
+    'taula': tr('tb_taula'),
+    'grafic': tr('tb_grafic'),
+    'text': tr('tb_text')
+  }[tipus] || tr('tb_element');
 
   let label = document.createElement('span');
   label.style.cssText = 'color: white; font-size: 10px; font-weight: 600; white-space: nowrap;';
@@ -778,85 +801,85 @@ function crearToolbar(tipus, elementId, taulaAssociada, tag) {
   // Botons segons tipus d'element
   if (tipus === 'text') {
     // Text: Interpretar, Resumir, Comentar
-    toolbar.appendChild(crearBotoToolbar('🔍', 'Interpretar', () => {
+    toolbar.appendChild(crearBotoToolbar('🔍', tr('tb_interpretar'), () => {
       interpretarElement(elementId, tipus, null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('📝', 'Resumir', () => {
+    toolbar.appendChild(crearBotoToolbar('📝', tr('tb_resumir'), () => {
       resumirElement(elementId);
     }));
 
     // Si és h1 o h2, afegir botons especials
     if (tag === 'h1') {
       // H1: Resumir secció + Resumir tot
-      toolbar.appendChild(crearBotoToolbar('📑', 'Resumir secció', () => {
+      toolbar.appendChild(crearBotoToolbar('📑', tr('tb_resumir_seccio'), () => {
         resumirSeccio(elementId, tag);
       }));
 
-      toolbar.appendChild(crearBotoToolbar('📚', 'Resumir tot el document', () => {
+      toolbar.appendChild(crearBotoToolbar('📚', tr('tb_resumir_doc'), () => {
         resumirDocument();
       }));
 
     } else if (tag === 'h2') {
       // H2: Només resumir secció
-      toolbar.appendChild(crearBotoToolbar('📑', 'Resumir secció', () => {
+      toolbar.appendChild(crearBotoToolbar('📑', tr('tb_resumir_seccio'), () => {
         resumirSeccio(elementId, tag);
       }));
     }
 
-    toolbar.appendChild(crearBotoToolbar('✍️', 'Instrucció lliure', () => {
+    toolbar.appendChild(crearBotoToolbar('✍️', tr('tb_lliure'), () => {
       executarAccio(elementId, tipus, 'lliure', null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('🌐', 'Traduir', () => {
+    toolbar.appendChild(crearBotoToolbar('🌐', tr('tb_traduir'), () => {
       executarAccio(elementId, tipus, 'traduir', null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('💬', 'Comentar', () => {
+    toolbar.appendChild(crearBotoToolbar('💬', tr('tb_comentar'), () => {
       comentarElement(elementId);
     }));
 
   } else if (tipus === 'taula') {
     // Taula: Interpretar, Analitzar, Recomanar, Comentar
-    toolbar.appendChild(crearBotoToolbar('🔍', 'Interpretar', () => {
+    toolbar.appendChild(crearBotoToolbar('🔍', tr('tb_interpretar'), () => {
       interpretarElement(elementId, tipus, null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('📊', 'Analitzar', () => {
+    toolbar.appendChild(crearBotoToolbar('📊', tr('tb_analitzar'), () => {
       analitzarElement(elementId, tipus, null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('💡', 'Recomanar', () => {
+    toolbar.appendChild(crearBotoToolbar('💡', tr('tb_recomanar'), () => {
       recomanarElement(elementId, tipus, null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('✍️', 'Instrucció lliure', () => {
+    toolbar.appendChild(crearBotoToolbar('✍️', tr('tb_lliure'), () => {
       executarAccio(elementId, tipus, 'lliure', null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('🌐', 'Traduir', () => {
+    toolbar.appendChild(crearBotoToolbar('🌐', tr('tb_traduir'), () => {
       executarAccio(elementId, tipus, 'traduir', null);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('💬', 'Comentar', () => {
+    toolbar.appendChild(crearBotoToolbar('💬', tr('tb_comentar'), () => {
       comentarElement(elementId);
     }));
 
   } else if (tipus === 'grafic') {
     // Gràfic: Interpretar, Analitzar, Comentar
-    toolbar.appendChild(crearBotoToolbar('🔍', 'Interpretar', () => {
+    toolbar.appendChild(crearBotoToolbar('🔍', tr('tb_interpretar'), () => {
       interpretarElement(elementId, tipus, taulaAssociada);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('📊', 'Analitzar', () => {
+    toolbar.appendChild(crearBotoToolbar('📊', tr('tb_analitzar'), () => {
       analitzarElement(elementId, tipus, taulaAssociada);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('✍️', 'Instrucció lliure', () => {
+    toolbar.appendChild(crearBotoToolbar('✍️', tr('tb_lliure'), () => {
       executarAccio(elementId, tipus, 'lliure', taulaAssociada);
     }));
 
-    toolbar.appendChild(crearBotoToolbar('💬', 'Comentar', () => {
+    toolbar.appendChild(crearBotoToolbar('💬', tr('tb_comentar'), () => {
       comentarElement(elementId);
     }));
   }
@@ -926,7 +949,7 @@ function resumirDocument() {
   console.log('📚 Longitud document complet:', totElText.length, 'caràcters');
 
   if (totElText.length < 100) {
-    alert('⚠️ Document massa curt per resumir');
+    alert(tr('doc_curt'));
     return;
   }
 
@@ -966,7 +989,7 @@ function resumirDocument() {
     z-index: 100000;
     box-shadow: 0 10px 40px rgba(0,0,0,0.3);
   `;
-  loadingGlobal.innerHTML = '📚 Resumint document...<br><small style="font-size: 14px; font-weight: 400;">Això pot trigar uns minuts</small>';
+  loadingGlobal.innerHTML = escHtml(tr('resumint_doc')) + '<br><small style="font-size: 14px; font-weight: 400;">' + escHtml(tr('pot_trigar')) + '</small>';
   doc.body.appendChild(loadingGlobal);
 }
 
@@ -988,7 +1011,7 @@ function resumirSeccio(elementId, tag) {
   console.log('📑 Longitud contingut extret:', dadesSeccio.length, 'caràcters');
 
   if (!dadesSeccio || dadesSeccio.length < 20) {
-    alert('⚠️ No s\'ha pogut extreure contingut de la secció (massa curt: ' + dadesSeccio.length + ' chars)');
+    alert(tr('seccio_curta', { n: dadesSeccio.length }));
     console.error('Contingut extret:', dadesSeccio);
     return;
   }
@@ -1037,17 +1060,16 @@ function comentarElement(elementId) {
   console.log('✅ Clic simulat a l\'element:', elementId);
 }
 
-// Etiquetes de cada acció (botons i títols)
-const ETIQUETES_ACCIO = {
-  interpretar: { icona: '🔍', titol: 'Interpretació', verb: 'interpretar-lo' },
-  analitzar:   { icona: '📊', titol: 'Anàlisi', verb: 'analitzar-lo' },
-  recomanar:   { icona: '💡', titol: 'Recomanacions', verb: 'generar recomanacions' },
-  resumir:     { icona: '📝', titol: 'Resum', verb: 'resumir-lo' },
-  lliure:      { icona: '✍️', titol: 'Resposta', verb: 'aplicar la teva instrucció' },
-  traduir:     { icona: '🌐', titol: 'Traducció', verb: 'traduir-lo' }
+// Icona de cada acció; títol i verb surten del diccionari (ac_<accio>, verb_<accio>)
+const ICONES_ACCIO = {
+  interpretar: '🔍', analitzar: '📊', recomanar: '💡',
+  resumir: '📝', lliure: '✍️', traduir: '🌐'
 };
 function etiquetaAccio(accio) {
-  return ETIQUETES_ACCIO[accio] || { icona: '🤖', titol: 'Resultat', verb: 'processar-lo' };
+  if (!ICONES_ACCIO[accio]) {
+    return { icona: '🤖', titol: tr('ac_defecte'), verb: tr('verb_defecte') };
+  }
+  return { icona: ICONES_ACCIO[accio], titol: tr('ac_' + accio), verb: tr('verb_' + accio) };
 }
 
 // Instrucció lliure: camp de la barra lateral (si és buit, es demana i s'hi desa)
@@ -1055,10 +1077,12 @@ function llegirInstruccio() {
   let camp = document.getElementById('ia_instruccio_pub');
   return camp ? camp.value.trim() : '';
 }
+// Demanar sempre la instrucció, proposant l'última utilitzada (editable).
+// Cancel·lar o deixar-la buida atura l'acció.
 function assegurarInstruccio() {
-  let instruccio = llegirInstruccio();
-  if (instruccio) return instruccio;
-  instruccio = (prompt('✍️ Què vols que faci la IA amb aquest element?') || '').trim();
+  let resposta = prompt(tr('prompt_instruccio'), llegirInstruccio());
+  if (resposta === null) return null;
+  let instruccio = resposta.trim();
   if (!instruccio) return null;
   let camp = document.getElementById('ia_instruccio_pub');
   if (camp) {
@@ -1079,7 +1103,7 @@ function executarAccio(elementId, tipus, accio, taulaAssociada) {
     tipusDades = 'taula';
 
     if (!dades || dades.length < 10) {
-      alert('⚠️ No s\'han pogut extreure dades de la taula');
+      alert(tr('err_dades_taula'));
       return;
     }
 
@@ -1088,7 +1112,7 @@ function executarAccio(elementId, tipus, accio, taulaAssociada) {
     tipusDades = 'text';
 
     if (!dades || dades.length < 10) {
-      alert('⚠️ No s\'han pogut extreure dades del text');
+      alert(tr('err_dades_text'));
       return;
     }
 
@@ -1160,16 +1184,16 @@ function obrirModalDescripcio(graficId, accio) {
 
   modal.innerHTML = `
     <h3 style="margin-top: 0; color: #667eea;">
-      📈 Descriu el gràfic per ${titolAccio}
+      ${escHtml(tr('desc_titol', { verb: titolAccio }))}
     </h3>
 
     <div style="background: #f3f4f6; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-size: 12px; color: #6b7280;">
-      <strong>Context detectat:</strong><br>
+      <strong>${escHtml(tr('desc_context'))}</strong><br>
       ${context.replace(/\n/g, '<br>')}
     </div>
 
     <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #374151;">
-      Descriu el gràfic (valors, tendències, patrons):
+      ${escHtml(tr('desc_label'))}
     </label>
 
     <textarea id="descripcio-grafic" style="
@@ -1182,13 +1206,7 @@ function obrirModalDescripcio(graficId, accio) {
       font-size: 14px;
       resize: vertical;
       box-sizing: border-box;
-    " placeholder="Exemple per gràfic de barres:
-Gràfic expressió 5 gens (qPCR normalitzat a GAPDH)
-BRCA1: Control=1.0, Tractament=8.5
-TP53: Control=1.0, Tractament=0.15
-MYC: Control=1.0, Tractament=6.2
-CDK2: Control=1.0, Tractament=0.25
-EGFR: Control=1.0, Tractament=1.1"></textarea>
+    " placeholder="${escHtml(tr('desc_ph'))}"></textarea>
 
     <div style="margin-top: 16px; display: flex; gap: 12px; justify-content: flex-end;">
       <button onclick="tancarModalDescripcio()" style="
@@ -1200,7 +1218,7 @@ EGFR: Control=1.0, Tractament=1.1"></textarea>
         font-weight: 600;
         color: #6b7280;
       ">
-        ✖ Cancel·lar
+        ${escHtml(tr('cancelar'))}
       </button>
 
       <button onclick="enviarDescripcioGrafic('${graficId}', '${accio}')" style="
@@ -1251,7 +1269,7 @@ function enviarDescripcioGrafic(graficId, accio) {
   let descripcio = document.getElementById('descripcio-grafic').value.trim();
 
   if (descripcio.length < 20) {
-    alert('⚠️ Escriu una descripció més detallada (mínim 20 caràcters)');
+    alert(tr('desc_curta'));
     return;
   }
 
@@ -1316,7 +1334,7 @@ function mostrarLoadingElement(elementId) {
       animation: spin 1s linear infinite;
       margin: 0 auto 12px;
     "></div>
-    <div style="color: #667eea; font-weight: 600;">Processant amb IA...</div>
+    <div style="color: #667eea; font-weight: 600;">${escHtml(tr('processant'))}</div>
   `;
 
   // Afegir animació spinner
@@ -1349,7 +1367,8 @@ function amagarLoadingElement(elementId) {
 }
 
 // Funció global accessible des de Shiny
-window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
+// capcalera: "🤖 Generat amb IA (model)" que s'afegeix a l'anotació
+window.mostrarResultatInterpretacio = function(elementId, resultat, accio, capcalera) {
   amagarLoadingElement(elementId);
 
   let iframe = document.querySelector('iframe');
@@ -1387,7 +1406,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
   modal.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 2px solid #e5e7eb;">
       <h3 style="margin: 0; color: #667eea; font-size: 20px; font-weight: 700;">
-        ${iconaAccio} ${titolAccio} IA
+        ${escHtml(tr('titol_resultat', { icona: iconaAccio, titol: titolAccio }))}
       </h3>
       <button onclick="this.parentElement.parentElement.remove()" style="
         background: none;
@@ -1425,7 +1444,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
         color: #6b7280;
         font-size: 14px;
       ">
-        ✖ Tancar
+        ${escHtml(tr('tancar'))}
       </button>
 
       <div style="display: flex; gap: 15px;">
@@ -1439,7 +1458,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
           color: #6b7280;
           font-size: 14px;
         ">
-          📋 Copiar
+          ${escHtml(tr('copiar'))}
         </button>
 
         <button class="btn-afegir-resultat" data-resultat="${resultatEscapat}" data-element-id="${elementId}" style="
@@ -1452,7 +1471,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
           font-weight: 600;
           font-size: 14px;
         ">
-          ➕ Afegir com anotació
+          ${escHtml(tr('afegir_anotacio'))}
         </button>
       </div>
     </div>
@@ -1519,7 +1538,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
 
       navigator.clipboard.writeText(resultat).then(() => {
         let textOriginal = this.innerHTML;
-        this.innerHTML = '✅ Copiat!';
+        this.textContent = tr('copiat');
         this.style.background = '#d1fae5';
         this.style.color = '#065f46';
 
@@ -1530,7 +1549,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
         }, 2000);
       }).catch(err => {
         console.error('Error copiant:', err);
-        alert('Error copiant al portapapers');
+        alert(tr('err_copiar'));
       });
     });
     console.log('✅ Event listener copiar assignat');
@@ -1562,6 +1581,8 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
         .replace(/<[^>]*>/g, '');
+      // Indicar a l'anotació que és contingut generat per IA i amb quin model
+      if (capcalera) resultat = capcalera + resultat;
 
       console.log('💾 Afegint anotació per element:', elId);
       console.log('📝 Resultat:', resultat.substring(0, 100) + '...');
@@ -1578,7 +1599,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
         }
         if (!element) {
           console.error('❌ No s\'ha trobat cap element per afegir l\'anotació del document');
-          alert('⚠️ No s\'ha pogut afegir l\'anotació. Prova de copiar-la manualment.');
+          alert(tr('err_afegir_doc'));
           tancarModal();
           return;
         }
@@ -1588,7 +1609,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
         element = doc.getElementById(elId);
         if (!element) {
           console.error('❌ Element no trobat:', elId);
-          alert('⚠️ No s\'ha pogut afegir l\'anotació. Element no trobat.');
+          alert(tr('err_afegir_el'));
           tancarModal();
           return;
         }
@@ -1626,7 +1647,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
             z-index: 100001;
             box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
           `;
-          missatgeInfo.textContent = '✅ Text afegit! Ara clica "Guardar"';
+          missatgeInfo.textContent = tr('text_afegit');
           doc.body.appendChild(missatgeInfo);
 
           // Eliminar missatge després de 3 segons
@@ -1634,7 +1655,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
 
         } else {
           console.error('❌ No es troba .textarea-simple');
-          alert('⚠️ No s\'ha pogut trobar el camp de comentaris');
+          alert(tr('err_camp_coment'));
           tancarModal();
         }
       }, 500);
@@ -1665,7 +1686,7 @@ window.mostrarResultatInterpretacio = function(elementId, resultat, accio) {
 //     }, 2000);
 //   }).catch(err => {
 //     console.error('Error copiant:', err);
-//     alert('Error copiant al portapapers');
+//     alert(tr('err_copiar'));
 //   });
 // };
 // 

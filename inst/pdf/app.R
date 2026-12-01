@@ -7,7 +7,9 @@ library(shinyjs)
 library(reticulate)
 
 # ============================================================
-# AnotaR PyMuPDF - Anotacions permanents
+# Comenta PDF (PyMuPDF) - Anotacions permanents
+# Multilingüe (CA/ES/EN), diversos PDFs per sessió, IA amb
+# instruccions lliures i registre d'ús anònim
 # ============================================================
 
 # Desactivar virtualenv (compatibilitat Shiny Server)
@@ -17,6 +19,7 @@ Sys.unsetenv("PYTHONHOME")
 # Configurar Python
 python_configurat <- FALSE
 missatge_error <- NULL
+python_path <- NULL
 
 tryCatch({
   # Prioritzar virtualenv amb PyMuPDF instal·lat
@@ -27,9 +30,8 @@ tryCatch({
     Sys.which("python3")
   )
 
-  python_path <- NULL
   for (path in python_paths) {
-    if (file.exists(path) && path != "") {
+    if (path != "" && file.exists(path)) {
       python_path <- path
       break
     }
@@ -51,7 +53,17 @@ tryCatch({
   missatge_error <<- e$message
 })
 
-ui <- dashboardPage(
+# Estil comú dels enllaços de plantilles IA
+ESTIL_PLANTILLA <- "color: white; font-size: 11px; white-space: nowrap;"
+
+# ============================================================
+# UI (funció de l'idioma: ca, es, en)
+# ============================================================
+ui_pagina <- function(idioma) {
+  # Traduir amb l'idioma de la pàgina
+  tx <- function(clau, ...) tr(clau, idioma, ...)
+
+  dashboardPage(
   header = dashboardHeader(
     title = tags$div(
       style = "display: flex; align-items: center; gap: 12px;",
@@ -68,53 +80,54 @@ ui <- dashboardPage(
         ),
         tags$div(
           style = "font-size: 9px; font-weight: 400; letter-spacing: 1.5px; color: rgba(255,255,255,0.85); text-transform: uppercase;",
-          "PDF · anotacions permanents amb IA"
+          tx("p_subtitol")
         )
       )
     )
   ),
   sidebar = dashboardSidebar(
     tags$div(style = "padding: 20px 15px;",
-      # Avís anotacions permanents + funcions noves
+      selector_idioma(idioma),
+
+      # Funcionalitats
       tags$div(
         style = "background: rgba(76, 175, 80, 0.15); padding: 12px; border-radius: 6px; border-left: 4px solid #4CAF50; margin-bottom: 15px;",
-        tags$div(style = "color: white; font-size: 12px; font-weight: 600; margin-bottom: 6px;", "✨ Funcionalitats"),
+        tags$div(style = "color: white; font-size: 12px; font-weight: 600; margin-bottom: 6px;", tx("p_func_titol")),
         tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; line-height: 1.4;",
-          HTML("
-            ✓ Anotacions permanents al PDF<br>
-            ✓ OCR automàtic per PDFs escanejats<br>
-            ✓ Cerca ràpida a PubMed/NCBI/UniProt<br>
-            ✓ Enllaços automàtics a termes biomèdics
-          ")
+          HTML(tx("p_func_text"))
         )
       ),
 
       # Nom usuari
-      textInput("nom_usuari", "👤 El teu nom:", value = "Josep"),
+      textInput("nom_usuari", tx("nom_usuari")),
 
       hr(),
 
-      # Pujar PDF
+      # Pujar PDFs (un o diversos)
       tags$div(style = "margin-bottom: 10px;",
-        tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 5px; display: block;", "📄 Puja PDF"),
+        tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 5px; display: block;", tx("p_puja")),
         fileInput("pujar_pdf", NULL, accept = c("application/pdf", ".pdf"),
-                  buttonLabel = "Seleccionar PDF",
-                  placeholder = "Cap fitxer seleccionat"),
+                  multiple = TRUE,
+                  buttonLabel = tx("p_puja_boto"),
+                  placeholder = tx("puja_cap")),
         tags$div(
           style = "color: rgba(255,255,255,0.8); font-size: 10px; margin-top: -10px; padding: 5px 0;",
-          "💡 Pots pujar un PDF ja anotat per afegir més anotacions"
+          tx("p_puja_consell")
         )
       ),
+
+      # Cerca en tots els PDFs carregats
+      ui_cerca(tx),
 
       hr(),
 
       # Anotació
-      tags$label(style = "color: white; font-weight: 500; font-size: 13px;", "✍️ Nova anotació"),
+      tags$label(style = "color: white; font-weight: 500; font-size: 13px;", tx("p_nova")),
 
       tags$div(style = "position: relative;",
-        textAreaInput("text_buscar", "🔍 Text a buscar:",
+        textAreaInput("text_buscar", tx("p_text_buscar"),
                      height = "70px",
-                     placeholder = "Text que vols anotar..."),
+                     placeholder = tx("p_text_buscar_ph")),
 
         # Botons de cerca ràpida
         tags$div(style = "margin-top: -10px; margin-bottom: 10px;",
@@ -130,82 +143,92 @@ ui <- dashboardPage(
         )
       ),
 
-      textAreaInput("comentari", "💬 Comentari:",
+      textAreaInput("comentari", tx("p_comentari"),
                    height = "70px",
-                   placeholder = "El teu comentari..."),
+                   placeholder = tx("p_comentari_ph")),
 
-      # Secció IA - Assistents amb múltiples accions
+      # === Secció IA (instruccions lliures, igual que l'app pública) ===
       tags$div(
-        style = "background: rgba(156, 39, 176, 0.1); padding: 10px; border-radius: 6px; margin-bottom: 10px; border-left: 3px solid #9c27b0;",
-
+        style = "background: rgba(156, 39, 176, 0.2); padding: 12px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #9c27b0;",
         tags$div(
-          style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;",
-          tags$label(style = "color: white; font-weight: 600; font-size: 12px; margin: 0;", "🤖 Assistent IA"),
-          actionButton("toggle_ia_config", "⚙️",
-                      class = "btn-xs",
-                      style = "background: transparent; border: 1px solid rgba(255,255,255,0.3); color: white; padding: 2px 8px; font-size: 10px;")
+          style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;",
+          tags$label(style = "color: white; font-weight: 600; font-size: 13px; margin: 0;", tx("ia_titol")),
+          actionButton("toggle_ia_config", "⚙️", class = "btn-xs",
+                      style = "background: rgba(255,255,255,0.3); border: none; color: white; padding: 4px 8px; border-radius: 4px;")
         ),
-
-        # Configuració IA (plegable)
         conditionalPanel(
           condition = "input.toggle_ia_config % 2 == 1",
-
-          selectInput("ia_model", "Model:",
-                     choices = c("Selecciona..." = "", "Gemini Flash (Google)" = "gemini", "Ollama Local" = "ollama"),
-                     selected = ""),
-
-          # Selector de model Ollama (condicional)
+          selectInput("ia_model", tx("ia_model"),
+                     choices = setNames(c("", "gemini", "ollama"),
+                                        c(tx("ia_selecciona"), "Gemini Flash (Google)", "Ollama Local")),
+                     selectize = FALSE),
           conditionalPanel(
             condition = "input.ia_model == 'ollama'",
             uiOutput("ollama_model_selector")
           ),
-
-          # API Key per Gemini (condicional)
           conditionalPanel(
             condition = "input.ia_model == 'gemini'",
-            textInput("gemini_api_key", "API Key:",
-                     placeholder = "AIzaSy..."),
-            tags$div(
-              style = "color: rgba(255,255,255,0.7); font-size: 9px; margin-top: -8px;",
-              HTML("Obté-la gratuït a <a href='https://makersuite.google.com/app/apikey' target='_blank' style='color: #ffeb3b;'>Google AI Studio</a>")
-            )
+            # Models gratuïts; "Automàtic" prova'ls per ordre si un està saturat
+            selectInput("gemini_model", tx("ia_model_gemini"),
+                       choices = c(setNames(list("auto"), tx("ia_automatic")), GEMINI_MODELS_GRATUITS),
+                       selected = "auto",
+                       selectize = FALSE),
+            textInput("gemini_api_key", "API Key:", placeholder = "AIzaSy...", value = ""),
+            tags$a(href = "https://makersuite.google.com/app/apikey", target = "_blank",
+                  style = "color: white; font-size: 9px; text-decoration: underline;",
+                  tx("ia_obtenir_key"))
           ),
-
-          selectInput("ia_idioma", "Idioma:",
-                     choices = c("Català" = "catala", "Espanyol" = "espanyol", "Anglès" = "angles"),
-                     selected = "catala"),
-
-          tags$div(style = "margin-top: 5px;",
-            uiOutput("ia_status_text")
+          # Per defecte, la IA respon en l'idioma de la interfície
+          selectInput("ia_idioma", tx("ia_idioma"),
+                     choices = c("Català" = "catala", "Español" = "espanyol", "English" = "angles"),
+                     selected = IDIOMA_IA[[idioma]],
+                     selectize = FALSE),
+          numericInput("ia_max_paraules", tx("ia_max_paraules"), value = 200, min = 1, max = 1000),
+          uiOutput("ia_status_text")
+        ),
+        # Avís de privacitat segons el model
+        conditionalPanel(
+          condition = "input.ia_model == 'gemini'",
+          tags$div(style = "color: #ffc107; font-size: 9px; margin-bottom: 6px;", tx("ia_avis_gemini"))
+        ),
+        textAreaInput("ia_instruccio", tx("ia_instruccio"),
+                     placeholder = tx("ia_instruccio_ph"),
+                     rows = 3),
+        # Plantilles: només omplen el camp d'instrucció (editable)
+        box(
+          background = "info",
+          width = 12,
+          title = tx("ia_prompts"),
+          div(
+            style = "display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;",
+            actionLink("plantilla_consulta", tx("pl_consulta"), style = ESTIL_PLANTILLA),
+            actionLink("plantilla_resumir", tx("pl_resumir"), style = ESTIL_PLANTILLA),
+            actionLink("plantilla_interpretar", tx("pl_interpretar"), style = ESTIL_PLANTILLA),
+            actionLink("plantilla_analitzar", tx("pl_analitzar"), style = ESTIL_PLANTILLA),
+            actionLink("plantilla_recomanar", tx("pl_recomanar"), style = ESTIL_PLANTILLA)
           )
         ),
-
-        # Botons d'acció IA (sempre visibles)
-        tags$div(style = "display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 5px;",
-          actionButton("interpretar_ia", "🔍 Interpretar",
-                      class = "btn-info btn-sm",
-                      style = "width: 100%; font-size: 11px; padding: 6px;"),
-          actionButton("analitzar_ia", "📊 Analitzar",
-                      class = "btn-primary btn-sm",
-                      style = "width: 100%; font-size: 11px; padding: 6px;"),
-          actionButton("recomanar_ia", "💡 Recomanar",
+        checkboxInput("ia_anotar", tx("ia_anotar"), value = TRUE),
+        tags$div(style = "display: flex; gap: 5px; margin-top: 5px;",
+          actionButton("executar_ia", tx("ia_executar"),
                       class = "btn-success btn-sm",
-                      style = "width: 100%; font-size: 11px; padding: 6px;"),
-          actionButton("resumir_ia", "📝 Resumir",
-                      class = "btn-warning btn-sm",
-                      style = "width: 100%; font-size: 11px; padding: 6px;")
-        )
+                      style = "width: 100%; font-weight: 600; font-size: 11px;"),
+          actionButton("traduir_ia", tx("ia_traduir"),
+                      class = "btn-info btn-sm",
+                      style = "width: 100%; font-weight: 600; font-size: 11px;")),
+        tags$div(id = "resultat_ia",
+                style = "margin-top: 10px; padding: 8px; background: rgba(255,255,255,0.95); border-radius: 6px; display: none; color: #2c3e50; font-size: 11px;")
       ),
 
-      actionButton("afegir", "➕ Afegir",
+      actionButton("afegir", tx("p_afegir"),
                   class = "btn-primary",
                   style = "width: 100%; margin-bottom: 10px;"),
 
-      actionButton("generar_pdf", "🎨 Generar PDF Anotat",
+      actionButton("generar_pdf", tx("p_generar"),
                   class = "btn-success",
                   style = "width: 100%; font-weight: 600; margin-bottom: 8px;"),
 
-      actionButton("netejar_llista", "🧹 Netejar llista",
+      actionButton("netejar_llista", tx("p_netejar"),
                   class = "btn-warning btn-sm",
                   style = "width: 100%; font-size: 12px;"),
 
@@ -214,24 +237,19 @@ ui <- dashboardPage(
       # Descarregar
       uiOutput("botons_descarregar"),
 
-      # Botó per combinar fluxos
-      conditionalPanel(
-        condition = "output.status && output.status.includes('processades')",
-        hr(),
-        tags$div(
-          style = "background: #e7f3ff; padding: 12px; border-radius: 6px; border-left: 4px solid #2196F3; margin-bottom: 10px;",
-          tags$div(style = "color: #0c5460; font-weight: 600; margin-bottom: 5px; font-size: 12px;", "🔄 Vols afegir més anotacions?"),
-          tags$div(style = "color: #0c5460; font-size: 11px; margin-bottom: 8px;",
-            "1. Descarrega el PDF anotat<br>2. Torna a pujar-lo aquí<br>3. Afegeix més anotacions amb el formulari"
-          ),
-          actionButton("reiniciar_amb_anotat", "📤 Carregar PDF anotat",
-                      class = "btn-info btn-sm",
-                      style = "width: 100%; font-size: 11px;")
-        )
-      ),
+      # Continuar anotant sobre el PDF anotat
+      uiOutput("bloc_mes_anotacions"),
 
       br(),
-      textOutput("status")
+      textOutput("status"),
+
+      tags$div(
+        style = "color: rgba(255,255,255,0.7); font-size: 9px; margin-top: 15px;",
+        tx("privacitat_us"),
+        tags$br(),
+        tags$a(href = "https://db-ip.com", target = "_blank",
+               style = "color: rgba(255,255,255,0.7);", "IP Geolocation by DB-IP")
+      )
     ),
     width = "350px"
   ),
@@ -346,14 +364,21 @@ ui <- dashboardPage(
           background-color: #d1ecf1 !important;
           border-left: 4px solid #17a2b8 !important;
         }
-      "))
+      ")),
+      # Idioma de la sessió (input$idioma_ui)
+      script_idioma(idioma),
+      script_cerca()
     ),
     useShinyjs(),
+
+    # Selector de PDF (quan n'hi ha més d'un)
+    uiOutput("selector_documents"),
+    uiOutput("resultats_cerca"),
 
     # Llista d'anotacions a processar
     box(
       width = 12,
-      title = "📋 Anotacions a processar",
+      title = tx("p_box_llista"),
       status = "success",
       solidHeader = TRUE,
       collapsible = TRUE,
@@ -369,7 +394,7 @@ ui <- dashboardPage(
       style = "margin: 0 -15px; padding: 0;",
       box(
         width = 12,
-        title = "👁️ Previsualització PDF",
+        title = tx("p_box_visor"),
         status = "info",
         solidHeader = TRUE,
         collapsible = TRUE,
@@ -387,12 +412,35 @@ ui <- dashboardPage(
     # Footer
     tags$div(
       style = "position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,255,255,0.95); padding: 10px; text-align: center; font-size: 11px; color: #666; border-top: 1px solid #dee2e6; z-index: 1000; backdrop-filter: blur(5px);",
-      HTML('AnotaR PyMuPDF v1.0.0 | <a href="https://pymupdf.readthedocs.io/" target="_blank" style="color: #28a745;">PyMuPDF</a> | IDISBA Bioinformàtica')
+      HTML('Comenta PDF v1.0.0 | <a href="https://pymupdf.readthedocs.io/" target="_blank" style="color: #28a745;">PyMuPDF</a> | IDISBA Bioinformàtica')
     )
   )
-)
+  )
+}
 
+# ============================================================
+# SERVIDOR
+# ============================================================
 server <- function(input, output, session) {
+
+  # --- Idioma ---
+  # Idioma de la interfície (l'envia script_idioma() en connectar-se)
+  idioma <- reactive(idioma_valid(input$idioma_ui))
+  tx <- function(clau, ...) tr(clau, idioma(), ...)
+  esc <- htmltools::htmlEscape
+  nom_o_anonim <- function(nom) {
+    if (!is.null(nom) && trimws(nom) != "") trimws(nom) else tx("anonim")
+  }
+
+  # --- Registre d'ús anònim (mateix registre que l'app pública, app = "pdf") ---
+  id_sessio <- substr(session$token, 1, 8)
+  reg <- function(esdeveniment, detall = "") {
+    registrar_us(id_sessio, esdeveniment, detall, app = "pdf")
+  }
+  observeEvent(input$registre_info, {
+    registrar_inici_sessio(session, info = input$registre_info, app = "pdf")
+  }, once = TRUE)
+  inici_sessio <- Sys.time()
 
   # Wrapper per cridar funcions Python
   call_py_func <- function(func_name, ...) {
@@ -403,30 +451,22 @@ server <- function(input, output, session) {
     }
   }
 
-  # Carregar helpers d'IA (ja disponibles via library(Comenta))
+  # Disponibilitat dels proveïdors d'IA
   ia_gemini_disponible <- gemini_disponible()
-  if (ia_gemini_disponible) {
-    cat("✓ Gemini helper carregat\n")
-  }
-
   ia_ollama_disponible <- ollama_disponible()
-  if (ia_ollama_disponible) {
-    cat("✓ Ollama disponible\n")
-  } else {
-    cat("⚠️ Ollama no disponible (opcional)\n")
-  }
+  if (!ia_ollama_disponible) cat("⚠️ Ollama no disponible (opcional)\n")
 
-  # Funció per detectar i enllaçar termes biomèdics
+  # Funció per detectar i enllaçar termes biomèdics (el text s'escapa abans)
   enriquir_text <- function(text) {
     if (is.null(text) || text == "") return(text)
 
-    text_enriquit <- text
+    text_enriquit <- as.character(esc(text))
 
     # Detectar DOIs
     text_enriquit <- gsub(
       "(10\\.\\d{4,}/[^\\s]+)",
       "<a href='https://doi.org/\\1' target='_blank' style='color: #007bff;'>\\1</a>",
-      text_enriquit
+      text_enriquit, perl = TRUE
     )
 
     # Detectar PMIDs (PubMed IDs)
@@ -437,11 +477,10 @@ server <- function(input, output, session) {
       ignore.case = TRUE
     )
 
-    # Detectar gens comuns (patró: majúscules seguides de números)
-    # Ex: BRCA1, TP53, HER2, CD8
+    # Detectar gens comuns (majúscules seguides de números). Ex: BRCA1, TP53, CD8
     text_enriquit <- gsub(
       "\\b([A-Z]{2,}[0-9]+[A-Z]*)\\b",
-      "<a href='https://www.ncbi.nlm.nih.gov/gene/?term=\\1' target='_blank' style='color: #28a745;' title='Cercar gen a NCBI'>\\1 🧬</a>",
+      "<a href='https://www.ncbi.nlm.nih.gov/gene/?term=\\1' target='_blank' style='color: #28a745;' title='NCBI Gene'>\\1 🧬</a>",
       text_enriquit
     )
 
@@ -456,666 +495,580 @@ server <- function(input, output, session) {
     # Detectar números UniProt
     text_enriquit <- gsub(
       "\\b([A-Z][0-9][A-Z0-9]{3}[0-9]|[OPQ][0-9][A-Z0-9]{3}[0-9])\\b",
-      "<a href='https://www.uniprot.org/uniprotkb/\\1' target='_blank' style='color: #9c27b0;' title='Veure a UniProt'>\\1 🔬</a>",
+      "<a href='https://www.uniprot.org/uniprotkb/\\1' target='_blank' style='color: #9c27b0;' title='UniProt'>\\1 🔬</a>",
       text_enriquit
     )
 
-    return(text_enriquit)
+    text_enriquit
   }
 
-  # Crear directori temporal per aquesta sessió
+  # --- Directoris de la sessió ---
   session_pdf_dir <- file.path(tempdir(), "shiny_pdf_viewer", session$token)
-  dir.create(session_pdf_dir, recursive = TRUE, showWarnings = FALSE, mode = "0777")
+  dir_docs <- file.path(session_pdf_dir, "docs")         # PDFs pujats (o amb OCR)
+  dir_anotats <- file.path(session_pdf_dir, "anotats")   # PDFs generats
+  dir.create(dir_docs, recursive = TRUE, showWarnings = FALSE)
+  dir.create(dir_anotats, recursive = TRUE, showWarnings = FALSE)
+
+  # Ruta web pròpia de la sessió (si fos comuna, una sessió trepitjaria l'altra)
+  ruta_web <- paste0("pdf_temp_", id_sessio)
+  addResourcePath(ruta_web, session_pdf_dir)
 
   # Copiar script Python al directori temporal (té permisos d'escriptura)
   python_script <- system.file("python", "anotar_pdf.py", package = "Comenta")
-  python_script_dest <- file.path(session_pdf_dir, "anotar_pdf.py")
   if (file.exists(python_script)) {
-    file.copy(python_script, python_script_dest, overwrite = TRUE)
-    cat("✓ Script Python copiat a:", python_script_dest, "\n")
+    file.copy(python_script, file.path(session_pdf_dir, "anotar_pdf.py"), overwrite = TRUE)
   } else {
     warning("⚠️ No s'ha trobat anotar_pdf.py al paquet")
   }
 
   # Netejar al tancar la sessió
   session$onSessionEnded(function() {
+    reg("fi", round(as.numeric(difftime(Sys.time(), inici_sessio, units = "mins")), 1))
+    try(removeResourcePath(ruta_web), silent = TRUE)
     if (dir.exists(session_pdf_dir)) {
       unlink(session_pdf_dir, recursive = TRUE)
     }
   })
 
-  # Variables reactives
-  anotacions <- reactiveVal(list())
-  anotacions_pdf <- reactiveVal(list())  # Anotacions que ja estan al PDF generat
-  pdf_anotat_path <- reactiveVal(NULL)
-  pdf_actual <- reactiveVal(NULL)
-  pdf_actual_nom <- reactiveVal("nihms-1548654.pdf")
-
-  # === Secció IA ===
-
-  # Selector de models Ollama
-  output$ollama_model_selector <- renderUI({
-    if (ia_ollama_disponible) {
-      models <- ollama_llistar_models()
-
-      if (length(models) > 0) {
-        model_recomanat <- ollama_model_recomanat()
-
-        selectInput("ollama_model", "Model Ollama:",
-                   choices = setNames(models, models),
-                   selected = model_recomanat)
-      } else {
-        tags$div(
-          style = "color: rgba(255,255,255,0.8); font-size: 10px; padding: 5px;",
-          "⚠️ Cap model instal·lat. Executa: ollama pull qwen2.5:7b"
-        )
-      }
-    } else {
-      tags$div(
-        style = "color: rgba(255,255,255,0.8); font-size: 10px; padding: 5px;",
-        "❌ Ollama no disponible. Verifica que està executant-se."
-      )
-    }
-  })
-
-  # Estat de configuració IA
-  output$ia_status_text <- renderUI({
-    model <- input$ia_model
-
-    if (is.null(model) || model == "") {
-      return(tags$div(
-        style = "color: rgba(255,255,255,0.7); font-size: 9px;",
-        "Selecciona un model per activar l'assistent IA"
-      ))
-    }
-
-    if (model == "gemini") {
-      api_key <- input$gemini_api_key
-
-      if (is.null(api_key) || api_key == "") {
-        return(tags$div(
-          style = "color: #ff9800; font-size: 9px;",
-          "⚠️ Introdueix l'API key de Gemini"
-        ))
-      } else {
-        return(tags$div(
-          style = "color: #4caf50; font-size: 9px;",
-          "✅ Gemini configurat (gratuït, 1M tokens/mes)"
-        ))
-      }
-    } else if (model == "ollama") {
-      if (ia_ollama_disponible) {
-        return(tags$div(
-          style = "color: #4caf50; font-size: 9px;",
-          "✅ Ollama disponible (100% local, privat)"
-        ))
-      } else {
-        return(tags$div(
-          style = "color: #ff9800; font-size: 9px;",
-          "❌ Ollama no disponible"
-        ))
-      }
-    }
-  })
-
-  # Funció auxiliar per executar accions d'IA
-  executar_accio_ia <- function(accio, text, model, idioma, api_key = NULL, ollama_model = NULL, min_chars = 20) {
-
-    if (text == "" || nchar(text) < min_chars) {
-      showNotification(
-        paste0("⚠️ Escriu text per ", accio, " (mínim ", min_chars, " caràcters)"),
-        type = "warning",
-        duration = 3
-      )
-      return(NULL)
-    }
-
-    if (is.null(model) || model == "") {
-      showNotification(
-        "⚠️ Selecciona un model d'IA primer",
-        type = "warning",
-        duration = 3
-      )
-      return(NULL)
-    }
-
-    missatge_map <- list(
-      'interpretar' = '🔍 Interpretant',
-      'analitzar' = '📊 Analitzant',
-      'recomanar' = '💡 Generant recomanacions',
-      'resumir' = '📝 Resumint'
-    )
-
-    missatge <- missatge_map[[accio]] %||% '🤖 Processant'
-
-    resultat <- withProgress(message = paste0(missatge, ' amb IA...'), value = 0, {
-      tryCatch({
-        incProgress(0.2, detail = "Preparant...")
-
-        res <- NULL
-
-        if (model == "gemini") {
-          # Verificar API key
-          if (is.null(api_key) || api_key == "") {
-            stop("Introdueix l'API key de Gemini")
-          }
-
-          # Configurar temporalment l'API key
-          Sys.setenv(GEMINI_API_KEY = api_key)
-
-          incProgress(0.3, detail = "Enviant a Gemini...")
-
-          res <- switch(accio,
-            'interpretar' = interpretar_resultats_gemini(
-              text = text,
-              tipus = "general",
-              idioma = idioma
-            ),
-            'analitzar' = analitzar_dades_gemini(
-              text = text,
-              context = "",
-              idioma = idioma
-            ),
-            'recomanar' = recomanacions_gemini(
-              text = text,
-              idioma = idioma
-            ),
-            'resumir' = resumir_text_gemini(
-              text = text,
-              max_paraules = 150,
-              idioma = idioma
-            )
-          )
-
-        } else if (model == "ollama") {
-          if (!ia_ollama_disponible) {
-            stop("Ollama no està disponible")
-          }
-
-          if (is.null(ollama_model) || ollama_model == "") {
-            stop("Selecciona un model d'Ollama")
-          }
-
-          incProgress(0.3, detail = paste0("Processant amb ", ollama_model, "..."))
-
-          res <- switch(accio,
-            'interpretar' = interpretar_resultats_ollama(
-              text = text,
-              model = ollama_model,
-              tipus = "general",
-              idioma = idioma
-            ),
-            'analitzar' = analitzar_dades_ollama(
-              text = text,
-              model = ollama_model,
-              context = "",
-              idioma = idioma
-            ),
-            'recomanar' = recomanacions_ollama(
-              text = text,
-              model = ollama_model,
-              idioma = idioma
-            ),
-            'resumir' = resumir_text_ollama(
-              text = text,
-              model = ollama_model,
-              max_paraules = 150,
-              idioma = idioma
-            )
-          )
-        } else {
-          stop("Model no reconegut")
-        }
-
-        incProgress(0.4, detail = "Rebent resultat...")
-
-        cat("📥 Resultat IA rebut:\n")
-        cat("   Classe:", class(res), "\n")
-        cat("   NULL?:", is.null(res), "\n")
-        if (!is.null(res)) {
-          cat("   Longitud:", nchar(as.character(res)), "\n")
-        }
-
-        return(res)
-
-      }, error = function(e) {
-        cat("❌ Error executant IA:", e$message, "\n")
-        showNotification(
-          HTML(paste0("<strong>❌ Error:</strong><br>", e$message)),
-          type = "error",
-          duration = 10
-        )
-        return(NULL)
-      })
-    })
-
-    cat("📤 Retornant resultat des de executar_accio_ia\n")
-    cat("   Classe resultat:", class(resultat), "\n")
-    cat("   NULL?:", is.null(resultat), "\n")
-
-    return(resultat)
+  # Configurar www només si existeix
+  if (dir.exists("www")) {
+    addResourcePath("www", normalizePath("www"))
   }
 
-  # Interpretar amb IA
-  observeEvent(input$interpretar_ia, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
-    cat("🔍 Interpretant...\n")
-    cat("   Text longitud:", nchar(text), "\n")
-    cat("   Model:", input$ia_model, "\n")
-
-    resultat <- executar_accio_ia(
-      accio = "interpretar",
-      text = text,
-      model = input$ia_model,
-      idioma = input$ia_idioma %||% "catala",
-      api_key = input$gemini_api_key,
-      ollama_model = input$ollama_model,
-      min_chars = 20
-    )
-
-    # Reduir text_buscar a primeres 6-8 paraules per identificació única
-    text_net <- gsub("\\s+", " ", trimws(text))
-    paraules <- strsplit(text_net, " ")[[1]]
-    num_paraules <- min(8, length(paraules))
-    text_identificador <- paste(paraules[1:num_paraules], collapse = " ")
-
-    cat("   Resultat rebut:", !is.null(resultat), "\n")
-    cat("   Classe resultat:", class(resultat), "\n")
-
-    if (!is.null(resultat)) {
-      cat("   Resultat longitud:", nchar(as.character(resultat)), "\n")
-      cat("   Resultat (primeres 100 chars):", substr(as.character(resultat), 1, 100), "\n")
-    }
-
-    if (!is.null(resultat) && nchar(as.character(resultat)) > 0) {
-      cat("   ✅ Actualitzant textarea...\n")
-
-      resultat_text <- as.character(resultat)
-
-      # Actualitzar text_buscar amb només les primeres paraules
-      updateTextAreaInput(
-        session,
-        "text_buscar",
-        value = text_identificador
-      )
-
-      updateTextAreaInput(
-        session,
-        "comentari",
-        value = paste0("🔍 Interpretació IA: ", resultat_text)
-      )
-
-      cat("   ✅ updateTextAreaInput executat (text identificador:", num_paraules, "paraules)\n")
-
-      # Afegir automàticament l'anotació
-      Sys.sleep(0.3)  # Petit delay per assegurar que el textarea s'ha actualitzat
-      shinyjs::click("afegir")
-      cat("   ✅ Botó 'afegir' clicat automàticament\n")
-
-      showNotification(
-        HTML(paste0(
-          "✅ Interpretació generada i afegida (", nchar(resultat_text), " chars)<br>",
-          "<small>Clica 'Generar PDF Anotat' quan estiguis preparat</small>"
-        )),
-        type = "message",
-        duration = 5
-      )
-    } else {
-      cat("   ❌ Resultat NULL o buit\n")
-      showNotification(
-        "❌ No s'ha rebut resultat de la IA",
-        type = "error",
-        duration = 5
-      )
-    }
-  })
-
-  # Analitzar amb IA
-  observeEvent(input$analitzar_ia, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
-    resultat <- executar_accio_ia(
-      accio = "analitzar",
-      text = text,
-      model = input$ia_model,
-      idioma = input$ia_idioma %||% "catala",
-      api_key = input$gemini_api_key,
-      ollama_model = input$ollama_model,
-      min_chars = 20
-    )
-
-    # Reduir text_buscar a primeres 6-8 paraules per identificació única
-    text_net <- gsub("\\s+", " ", trimws(text))
-    paraules <- strsplit(text_net, " ")[[1]]
-    num_paraules <- min(8, length(paraules))
-    text_identificador <- paste(paraules[1:num_paraules], collapse = " ")
-
-    if (!is.null(resultat) && nchar(resultat) > 0) {
-      # Actualitzar text_buscar amb només les primeres paraules
-      updateTextAreaInput(
-        session,
-        "text_buscar",
-        value = text_identificador
-      )
-
-      updateTextAreaInput(
-        session,
-        "comentari",
-        value = paste0("📊 Anàlisi IA: ", resultat)
-      )
-
-      # Afegir automàticament l'anotació
-      Sys.sleep(0.3)
-      shinyjs::click("afegir")
-
-      showNotification(
-        HTML(paste0(
-          "✅ Anàlisi generada i afegida<br>",
-          "<small>Clica 'Generar PDF Anotat' quan estiguis preparat</small>"
-        )),
-        type = "message",
-        duration = 5
-      )
-    }
-  })
-
-  # Recomanar amb IA
-  observeEvent(input$recomanar_ia, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
-    resultat <- executar_accio_ia(
-      accio = "recomanar",
-      text = text,
-      model = input$ia_model,
-      idioma = input$ia_idioma %||% "catala",
-      api_key = input$gemini_api_key,
-      ollama_model = input$ollama_model,
-      min_chars = 20
-    )
-
-    # Reduir text_buscar a primeres 6-8 paraules per identificació única
-    text_net <- gsub("\\s+", " ", trimws(text))
-    paraules <- strsplit(text_net, " ")[[1]]
-    num_paraules <- min(8, length(paraules))
-    text_identificador <- paste(paraules[1:num_paraules], collapse = " ")
-
-    if (!is.null(resultat) && nchar(resultat) > 0) {
-      # Actualitzar text_buscar amb només les primeres paraules
-      updateTextAreaInput(
-        session,
-        "text_buscar",
-        value = text_identificador
-      )
-
-      updateTextAreaInput(
-        session,
-        "comentari",
-        value = paste0("💡 Recomanacions IA: ", resultat)
-      )
-
-      # Afegir automàticament l'anotació
-      Sys.sleep(0.3)
-      shinyjs::click("afegir")
-
-      showNotification(
-        HTML(paste0(
-          "✅ Recomanacions generades i afegides<br>",
-          "<small>Clica 'Generar PDF Anotat' quan estiguis preparat</small>"
-        )),
-        type = "message",
-        duration = 5
-      )
-    }
-  })
-
-  # Resumir amb IA
-  observeEvent(input$resumir_ia, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
-    resultat <- executar_accio_ia(
-      accio = "resumir",
-      text = text,
-      model = input$ia_model,
-      idioma = input$ia_idioma %||% "catala",
-      api_key = input$gemini_api_key,
-      ollama_model = input$ollama_model,
-      min_chars = 50
-    )
-
-    if (!is.null(resultat) && nchar(resultat) > 0) {
-      # Extreure identificador únic del text original (primeres 5-7 paraules)
-      text_net <- gsub("\\s+", " ", trimws(text))
-      paraules <- strsplit(text_net, " ")[[1]]
-      num_paraules <- min(6, length(paraules))
-      text_identificador <- paste(paraules[1:num_paraules], collapse = " ")
-
-      if (num_paraules < 3) {
-        showNotification(
-          "⚠️ Text massa curt. Escriu més paraules per identificar millor.",
-          type = "warning",
-          duration = 5
-        )
-        return()
-      }
-
-      updateTextAreaInput(
-        session,
-        "text_buscar",
-        value = text_identificador
-      )
-
-      updateTextAreaInput(
-        session,
-        "comentari",
-        value = paste0("📝 Resum IA: ", resultat)
-      )
-
-      # Afegir automàticament l'anotació
-      Sys.sleep(0.3)
-      shinyjs::click("afegir")
-
-      showNotification(
-        HTML(paste0(
-          "✅ Resum generat i afegit<br>",
-          "<small>Clica 'Generar PDF Anotat' quan estiguis preparat</small>"
-        )),
-        type = "message",
-        duration = 5
-      )
-    }
-  })
-
-  # === OBSERVEVENT ANTIC ELIMINAT, SUBSTITUÏT PER LA NOVA FUNCIÓ ===
-  # (El vell observeEvent de resumir_ia s'ha substituït pel de dalt)
-
-  # Dummy placeholder per mantenir estructura
-
-  # === Fi secció IA ===
-
-  # Verificar Python
-  if (!python_configurat) {
-    showNotification(
-      HTML(paste0(
-        "<strong>❌ Error Python</strong><br>",
-        missatge_error, "<br><br>",
-        "Solució: <code>pip3 install PyMuPDF</code>"
-      )),
-      type = "error",
-      duration = NULL
-    )
-  } else {
-    # Importar mòdul Python amb py_run_string (més compatible amb Shiny Server)
+  # --- Python: importar el mòdul d'anotació ---
+  error_modul <- NULL
+  if (python_configurat) {
     tryCatch({
       py_run_string(sprintf("
 import sys
 sys.path.insert(0, '%s')
 from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
       ", normalizePath(session_pdf_dir)))
-
-      cat("✓ Funcions Python carregades correctament des de:", session_pdf_dir, "\n")
-
     }, error = function(e) {
       cat("❌ Error carregant Python:", e$message, "\n")
-      showNotification(
-        HTML(paste0(
-          "<strong>❌ Error carregant mòdul Python</strong><br>",
-          e$message
-        )),
-        type = "error",
-        duration = NULL
-      )
+      error_modul <<- e$message
     })
   }
 
-  # Pujar PDF
-  observeEvent(input$pujar_pdf, {
-    req(input$pujar_pdf)
+  # Errors de Python: es mostren quan ja se sap l'idioma de la sessió
+  observeEvent(input$idioma_ui, {
+    if (!python_configurat) {
+      showNotification(
+        HTML(paste0(
+          "<strong>", tx("p_err_python"), "</strong><br>",
+          esc(missatge_error), "<br><br>",
+          tx("p_solucio"), " <code>pip3 install PyMuPDF</code>"
+        )),
+        type = "error", duration = NULL
+      )
+    } else if (!is.null(error_modul)) {
+      showNotification(
+        HTML(paste0("<strong>", tx("p_err_modul"), "</strong><br>", esc(error_modul))),
+        type = "error", duration = NULL
+      )
+    }
+  }, once = TRUE)
 
-    tryCatch({
-      # Guardar PDF temporalment
-      pdf_temp <- file.path(tempdir(), input$pujar_pdf$name)
-      file.copy(input$pujar_pdf$datapath, pdf_temp, overwrite = TRUE)
+  # ============================================================
+  # ESTAT: diversos PDFs, cadascun amb les seves anotacions
+  # ============================================================
+  # documents()[[nom]] = list(
+  #   path      = PDF d'entrada (original, amb OCR o acumulat),
+  #   anotat    = PDF generat amb PyMuPDF (o NULL),
+  #   versio    = comptador per refrescar el visor,
+  #   notes_base = anotacions que ja porta el PDF d'entrada (si és un PDF anotat acumulat),
+  #   notes      = anotacions pendents (llista de list(text, comentari, usuari)); es
+  #                tornen a aplicar sobre el PDF d'entrada cada cop que es genera,
+  #   notes_pdf  = totes les anotacions del PDF generat (notes_base + notes)
+  # )
+  documents <- reactiveVal(list())
+  doc_actiu <- reactiveVal(NULL)
+  ocr_pendent <- reactiveVal(character())  # PDFs escanejats pendents d'OCR
 
-      # Diagnosticar PDF
-      diag <- tryCatch({
-        call_py_func("diagnosticar_pdf", pdf_temp)
+  doc_actual <- function() {
+    nom <- doc_actiu()
+    if (is.null(nom)) NULL else documents()[[nom]]
+  }
+
+  # Modificar camps d'un document
+  actualitzar_doc <- function(nom, ...) {
+    docs <- documents()
+    canvis <- list(...)
+    for (camp in names(canvis)) docs[[nom]][camp] <- list(canvis[[camp]])
+    documents(docs)
+  }
+
+  # Anotacions pendents del document actiu
+  notes_actuals <- function() doc_actual()$notes %||% list()
+
+  # PDF anotat del document actiu (si existeix)
+  anotat_actual <- function() {
+    ruta <- doc_actual()$anotat
+    if (!is.null(ruta) && file.exists(ruta)) ruta else NULL
+  }
+
+  # ============================================================
+  # IA (instruccions lliures, plantilles, traducció)
+  # ============================================================
+
+  # Límit de paraules per a les respostes IA
+  max_par <- function() {
+    v <- input$ia_max_paraules
+    if (is.null(v) || is.na(v) || v < 1) 200L else as.integer(v)
+  }
+
+  # Selector de models Ollama
+  output$ollama_model_selector <- renderUI({
+    if (ia_ollama_disponible) {
+      models <- ollama_llistar_models()
+      if (length(models) > 0) {
+        selectInput("ollama_model", tx("ia_model_ollama"),
+                   choices = setNames(models, models),
+                   selected = ollama_model_recomanat(),
+                   selectize = FALSE)
+      } else {
+        tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; padding: 5px;", tx("ia_sense_models"))
+      }
+    } else {
+      tags$div(style = "color: rgba(255,255,255,0.9); font-size: 10px; padding: 5px;", tx("ia_ollama_no"))
+    }
+  })
+
+  # Estat de configuració IA
+  output$ia_status_text <- renderUI({
+    model <- input$ia_model
+    estil <- function(color) paste0("color: ", color, "; font-size: 9px; margin-top: 8px;")
+
+    if (is.null(model) || model == "") {
+      return(tags$div(style = estil("rgba(255,255,255,0.85)"), tx("ia_sel_model")))
+    }
+    if (model == "gemini") {
+      api_key <- input$gemini_api_key
+      if (is.null(api_key) || api_key == "") {
+        return(tags$div(style = estil("#ffc107"), tx("ia_falta_key")))
+      }
+      return(tags$div(style = estil("#4caf50"), tx("ia_gemini_ok")))
+    }
+    if (ia_ollama_disponible) {
+      tags$div(style = estil("#4caf50"), tx("ia_ollama_ok"))
+    } else {
+      tags$div(style = estil("#ffc107"), tx("ia_ollama_no"))
+    }
+  })
+
+  # Valida el model triat i prepara la clau. Retorna proveïdor, model i nom
+  config_ia <- function() {
+    proveidor <- input$ia_model
+    if (is.null(proveidor) || proveidor == "") stop(tx("err_sel_model"))
+    if (proveidor == "gemini") {
+      api_key <- input$gemini_api_key
+      if (is.null(api_key) || api_key == "") stop(tx("err_falta_key"))
+      Sys.setenv(GEMINI_API_KEY = api_key)
+      return(list(proveidor = "gemini", model = input$gemini_model %||% "auto", nom = "Gemini"))
+    }
+    if (!ia_ollama_disponible) stop(tx("err_ollama_no"))
+    model <- input$ollama_model
+    if (is.null(model) || model == "") stop(tx("err_sel_ollama"))
+    list(proveidor = "ollama", model = model, nom = model)
+  }
+
+  # Notificar quin model ha respost; avisar si no és el que s'havia triat
+  notificar_model <- function(cfg, resultat, accio = "") {
+    usat <- attr(resultat, "model") %||% cfg$nom
+    reg("ia", paste0(accio, " | ", cfg$proveidor, ":", usat))
+    triat <- cfg$model %||% "auto"
+    if (cfg$proveidor == "gemini" && triat != "auto" && triat != usat) {
+      showNotification(tx("model_substitut", triat = triat, usat = usat), type = "warning", duration = 6)
+    } else {
+      showNotification(tx("fet_amb", model = usat), type = "message", duration = 4)
+    }
+  }
+
+  # Capçalera de les anotacions generades amb IA (indica el model que ha respost)
+  capcalera_ia <- function(resultat) {
+    paste0(tx("capcalera_ia", model = attr(resultat, "model") %||% tx("model_desconegut")), "\n")
+  }
+
+  # Convertir un valor R en literal JS segur
+  js_str <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
+
+  # Mostrar resultat al requadre de la barra lateral
+  mostrar_resultat_ia <- function(titol, resultat) {
+    runjs(sprintf(
+      "$('#resultat_ia').html('<strong>' + %s + '</strong><br><br>' + %s).show();",
+      js_str(as.character(esc(titol))),
+      js_str(gsub("\n", "<br>", as.character(esc(resultat))))
+    ))
+  }
+
+  # Primeres paraules del text: identificador per buscar-lo al PDF
+  text_identificador <- function(text, n = 8) {
+    paraules <- strsplit(gsub("\\s+", " ", trimws(text)), " ")[[1]]
+    paste(head(paraules, n), collapse = " ")
+  }
+
+  # Executar una crida IA sobre el "Text a buscar" (o sobre el text
+  # seleccionat al visor, que arriba com a paràmetre)
+  # text_obligatori: FALSE per a consultes (n'hi ha prou amb la instrucció)
+  # anotar: FALSE quan la resposta no correspon a un text del PDF (consulta)
+  executar_ia <- function(missatge, titol, crida, text_obligatori = TRUE, anotar = TRUE, accio = "",
+                          text = input$text_buscar) {
+    text <- trimws(text %||% "")
+    if (text_obligatori && nchar(text) < 2) {
+      showNotification(tx("avis_escriu_text"), type = "warning", duration = 3)
+      return(invisible())
+    }
+    withProgress(message = missatge, value = 0.3, {
+      tryCatch({
+        cfg <- config_ia()
+        resultat <- crida(text, cfg)
+        incProgress(0.6)
+        mostrar_resultat_ia(titol, resultat)
+
+        if (anotar && text != "") {
+          comentari <- paste0(capcalera_ia(resultat), resultat)
+          ident <- text_identificador(text)
+          if (isTRUE(input$ia_anotar) && afegir_nota(ident, comentari)) {
+            updateTextAreaInput(session, "text_buscar", value = "")
+            updateTextAreaInput(session, "comentari", value = "")
+            showNotification(HTML(tx("p_ia_afegit")), type = "message", duration = 5)
+          } else {
+            # Sense anotació automàtica: deixar-ho al formulari per revisar-ho
+            updateTextAreaInput(session, "text_buscar", value = ident)
+            updateTextAreaInput(session, "comentari", value = comentari)
+          }
+        }
+        notificar_model(cfg, resultat, accio)
       }, error = function(e) {
-        cat("⚠️ Error diagnosticant PDF:", e$message, "\n")
-        # Si falla, fer diagnòstic bàsic
-        list(
-          valid = file.exists(pdf_temp) && tools::file_ext(pdf_temp) == "pdf",
-          error = if (!file.exists(pdf_temp)) "Fitxer no trobat" else e$message,
-          pages = NA,
-          encrypted = FALSE,
-          has_text = TRUE  # Assumir que sí per defecte
+        reg("error_ia", paste0(accio, " | ", conditionMessage(e)))
+        showNotification(
+          HTML(paste0("<strong>", tx("err_ia"), "</strong><br>", gsub("\n", "<br>", esc(conditionMessage(e))))),
+          type = "error", duration = 10
         )
       })
+    })
+  }
 
-      if (!diag$valid) {
-        showNotification(
-          HTML(paste0(
-            "<strong>❌ PDF no vàlid</strong><br>",
-            diag$error
-          )),
-          type = "error",
-          duration = 10
-        )
-        return()
-      }
-
-      if (diag$encrypted) {
-        showNotification(
-          HTML("<strong>🔒 PDF protegit</strong><br>Aquest PDF està protegit amb contrasenya. Si us plau, desencripta'l abans de pujar-lo."),
-          type = "error",
-          duration = 10
-        )
-        return()
-      }
-
-      # Avisar si no té text i oferir OCR
-      if (!diag$has_text) {
-        # Verificar si ocrmypdf està disponible
-        ocr_disponible <- system2("which", "ocrmypdf", stdout = FALSE, stderr = FALSE) == 0
-
-        if (ocr_disponible) {
-          showModal(modalDialog(
-            title = "⚠️ PDF escanejat detectat",
-            HTML(paste0(
-              "<strong>Aquest PDF no té text extractible</strong><br><br>",
-              "És una imatge escanejada. Les anotacions per text <strong>no funcionaran</strong>.<br><br>",
-              "<strong>Solució automàtica:</strong> Puc aplicar OCR (Reconeixement Òptic de Caràcters) ",
-              "per convertir-lo en text cerca-ble.<br><br>",
-              "<strong>Temps estimat:</strong> 30 segons - 2 minuts segons la mida del document."
-            )),
-            footer = tagList(
-              actionButton("aplicar_ocr", "✨ Aplicar OCR automàtic", class = "btn-success"),
-              modalButton("❌ Cancel·lar")
-            ),
-            size = "m",
-            easyClose = FALSE
-          ))
-        } else {
-          showNotification(
-            HTML(paste0(
-              "<strong>⚠️ Advertència: PDF sense text extractible</strong><br>",
-              "Aquest PDF sembla ser una imatge escanejada.<br>",
-              "Les anotacions per text <strong>no funcionaran</strong>.<br><br>",
-              "<strong>Solució:</strong> Aplica OCR amb:<br>",
-              "<code>sudo apt install ocrmypdf tesseract-ocr-cat</code><br>",
-              "<code>ocrmypdf input.pdf output.pdf</code>"
-            )),
-            type = "warning",
-            duration = 20
-          )
-        }
-      }
-
-      pdf_actual(pdf_temp)
-      pdf_actual_nom(input$pujar_pdf$name)
-
-      # Reiniciar anotacions
-      anotacions(list())
-      pdf_anotat_path(NULL)
-
-      msg <- paste0("✅ PDF carregat: ", input$pujar_pdf$name, " (", diag$pages, " pàgines)")
-      if (diag$has_text) {
-        msg <- paste0(msg, " ✓ Text extractible")
-      }
-
-      showNotification(msg, type = "message", duration = 5)
-
-    }, error = function(e) {
-      showNotification(paste("❌ Error:", e$message), type = "error", duration = 10)
+  # Plantilles: omplen el camp d'instrucció (l'usuari la pot editar)
+  lapply(names(PLANTILLES_IA), function(nom) {
+    observeEvent(input[[paste0("plantilla_", nom)]], {
+      updateTextAreaInput(session, "ia_instruccio", value = plantilles_ia(idioma())[[nom]])
     })
   })
 
-  # Afegir anotació
-  observeEvent(input$afegir, {
-
-    if (is.null(input$text_buscar) || input$text_buscar == "") {
-      showNotification("⚠️ Escriu text a buscar", type = "warning")
+  # Executar: amb text + instrucció analitza el text (i l'anota);
+  # amb només un dels dos camps (o la plantilla Consulta) fa una consulta lliure
+  observeEvent(input$executar_ia, {
+    instruccio <- trimws(input$ia_instruccio %||% "")
+    text <- trimws(input$text_buscar %||% "")
+    if (instruccio == "" && text == "") {
+      showNotification(tx("avis_escriu_cons"), type = "warning", duration = 3)
       return()
     }
-
-    if (is.null(input$comentari) || input$comentari == "") {
-      showNotification("⚠️ Escriu un comentari", type = "warning")
-      return()
-    }
-
-    usuari <- if (!is.null(input$nom_usuari) && input$nom_usuari != "") {
-      input$nom_usuari
-    } else {
-      "Anònim"
-    }
-
-    nova <- list(
-      text = trimws(input$text_buscar),
-      comentari = trimws(input$comentari),
-      usuari = usuari
+    consulta <- es_consulta(text, instruccio)
+    executar_ia(
+      if (consulta) tx("prog_consulta") else tx("prog_analisi"),
+      if (consulta) tx("titol_consulta") else tx("titol_resposta"),
+      function(text, cfg) {
+        consulta_ia(text, instruccio, cfg$proveidor, cfg$model,
+                    idioma = input$ia_idioma %||% "catala",
+                    max_paraules = max_par())
+      },
+      text_obligatori = FALSE,
+      anotar = !consulta,
+      accio = if (consulta) "consulta" else "analisi"
     )
+  })
 
-    anotacions(c(anotacions(), list(nova)))
+  # Traduir el text a buscar (sense límit de paraules)
+  observeEvent(input$traduir_ia, {
+    executar_ia(tx("prog_traduccio"), tx("titol_traduccio"), function(text, cfg) {
+      traduir_ia(text, cfg$proveidor, cfg$model, idioma_desti = input$ia_idioma %||% "catala")
+    }, accio = "traduccio")
+  })
 
-    showNotification("✅ Anotació afegida", type = "message", duration = 2)
+  # Text seleccionat al visor PDF (barreta flotant de pdf_selector.html)
+  # accio: analitzar / resumir / traduir (IA directa), comentar o omplir
+  observeEvent(input$seleccio_pdf, {
+    sel <- input$seleccio_pdf
+    text <- trimws(gsub("\\s+", " ", sel$text %||% ""))
+    req(nchar(text) >= 2)
+    accio <- sel$accio %||% "omplir"
+    reg("seleccio", accio)
 
+    # El text sempre va al formulari (per si es vol cercar o anotar a mà)
+    updateTextAreaInput(session, "text_buscar", value = text)
+
+    # Analitzar amb una instrucció: la del camp o, si és buit (o és la de
+    # consulta), la plantilla d'interpretar
+    analitzar_amb <- function(instruccio, missatge, accio_reg) {
+      executar_ia(missatge, tx("titol_resposta"), function(text, cfg) {
+        consulta_ia(text, instruccio, cfg$proveidor, cfg$model,
+                    idioma = input$ia_idioma %||% "catala",
+                    max_paraules = max_par())
+      }, accio = accio_reg, text = text)
+    }
+
+    if (accio == "analitzar") {
+      instruccio <- trimws(input$ia_instruccio %||% "")
+      if (instruccio == "" || es_consulta(text, instruccio)) {
+        instruccio <- plantilles_ia(idioma())$interpretar
+      }
+      analitzar_amb(instruccio, tx("prog_analisi"), "seleccio_analisi")
+    } else if (accio == "resumir") {
+      analitzar_amb(plantilles_ia(idioma())$resumir, tx("prog_resumir"), "seleccio_resum")
+    } else if (accio == "traduir") {
+      executar_ia(tx("prog_traduccio"), tx("titol_traduccio"), function(text, cfg) {
+        traduir_ia(text, cfg$proveidor, cfg$model, idioma_desti = input$ia_idioma %||% "catala")
+      }, accio = "seleccio_traduccio", text = text)
+    } else if (accio == "comentar") {
+      runjs("setTimeout(function() { $('#comentari').focus(); }, 300);")
+    }
+  })
+
+  # ============================================================
+  # PUJAR PDFs
+  # ============================================================
+
+  # Diagnosticar un PDF amb PyMuPDF (o diagnòstic bàsic si Python falla)
+  diagnosticar <- function(ruta) {
+    tryCatch(call_py_func("diagnosticar_pdf", ruta), error = function(e) {
+      cat("⚠️ Error diagnosticant PDF:", e$message, "\n")
+      list(valid = file.exists(ruta), error = e$message, pages = NA,
+           encrypted = FALSE, has_text = TRUE)
+    })
+  }
+
+  # Oferir OCR per als PDFs sense text
+  oferir_ocr <- function(noms) {
+    llista <- as.character(esc(paste(noms, collapse = ", ")))
+    if (nzchar(Sys.which("ocrmypdf"))) {
+      ocr_pendent(noms)
+      showModal(modalDialog(
+        title = tx("p_ocr_titol"),
+        HTML(tx("p_ocr_text", noms = llista)),
+        footer = tagList(
+          actionButton("aplicar_ocr", tx("p_ocr_boto"), class = "btn-success"),
+          modalButton(tx("cancelar"))
+        ),
+        size = "m",
+        easyClose = FALSE
+      ))
+    } else {
+      showNotification(HTML(tx("p_sense_text", noms = llista)), type = "warning", duration = 20)
+    }
+  }
+
+  observeEvent(input$pujar_pdf, {
+    req(input$pujar_pdf)
+    fitxers <- input$pujar_pdf
+
+    tryCatch({
+      docs <- documents()
+      carregats <- character()
+      escanejats <- character()
+
+      for (i in seq_len(nrow(fitxers))) {
+        nom <- basename(fitxers$name[i])
+        reg("document", "pdf")
+        desti <- file.path(dir_docs, nom)
+        file.copy(fitxers$datapath[i], desti, overwrite = TRUE)
+
+        diag <- diagnosticar(desti)
+        if (!isTRUE(diag$valid)) {
+          showNotification(HTML(paste0(esc(tx("p_pdf_no_valid", nom = nom)), "<br>", esc(diag$error %||% ""))),
+                           type = "error", duration = 10)
+          next
+        }
+        if (isTRUE(diag$encrypted)) {
+          showNotification(tx("p_pdf_protegit", nom = nom), type = "error", duration = 10)
+          next
+        }
+        if (!isTRUE(diag$has_text)) escanejats <- c(escanejats, nom)
+
+        # Substitució d'un PDF amb el mateix nom: es perden les seves anotacions
+        n_velles <- length(docs[[nom]]$notes_base) + length(docs[[nom]]$notes)
+        if (n_velles > 0) {
+          showNotification(tx("doc_substituit", nom = nom, n = n_velles), type = "warning", duration = 6)
+        }
+
+        docs[[nom]] <- list(path = desti, anotat = NULL, versio = 0,
+                            notes_base = list(), notes = list(), notes_pdf = list())
+        carregats <- c(carregats, nom)
+
+        if (nrow(fitxers) == 1) {
+          msg <- tx("p_pdf_carregat", nom = nom, pagines = diag$pages %||% "?")
+          if (isTRUE(diag$has_text)) msg <- paste0(msg, tx("p_text_ok"))
+          showNotification(msg, type = "message", duration = 5)
+        }
+      }
+
+      if (length(carregats) == 0) return()
+      documents(docs)
+      doc_actiu(carregats[1])
+      if (length(carregats) > 1) {
+        showNotification(tx("status_n_docs", n = length(carregats)), type = "message", duration = 5)
+      }
+      if (length(escanejats) > 0) oferir_ocr(escanejats)
+
+    }, error = function(e) {
+      showNotification(tx("status_error", missatge = e$message), type = "error", duration = 10)
+    })
+  })
+
+  # Aplicar OCR als PDFs escanejats pendents
+  observeEvent(input$aplicar_ocr, {
+    noms <- ocr_pendent()
+    req(length(noms) > 0)
+    removeModal()
+    ocr_pendent(character())
+
+    withProgress(message = tx("p_aplicant_ocr"), value = 0, {
+      for (nom in noms) {
+        incProgress(1 / (length(noms) + 1), detail = tx("p_ocr_executant", nom = nom))
+        tryCatch({
+          doc <- documents()[[nom]]
+          req(doc)
+          pdf_output <- file.path(dir_docs, paste0("ocr_", nom))
+
+          # --force-ocr: rasteritza i reconeix totes les pàgines
+          sortida <- system2("ocrmypdf",
+            args = c("-l", "cat+spa+eng", "--force-ocr",
+                     shQuote(doc$path), shQuote(pdf_output)),
+            stdout = TRUE, stderr = TRUE
+          )
+          if (!file.exists(pdf_output)) {
+            stop(paste(c(tx("p_ocr_sense_sort"), tail(sortida, 3)), collapse = "\n"))
+          }
+
+          actualitzar_doc(nom, path = pdf_output, anotat = NULL,
+                          versio = (doc$versio %||% 0) + 1)
+          reg("ocr")
+
+          diag_nou <- diagnosticar(pdf_output)
+          if (isTRUE(diag_nou$has_text)) {
+            showNotification(HTML(tx("p_ocr_ok", nom = esc(nom), pagines = diag_nou$pages %||% "?")),
+                             type = "message", duration = 10)
+          } else {
+            showNotification(HTML(tx("p_ocr_sense_text", nom = esc(nom))), type = "warning", duration = 10)
+          }
+        }, error = function(e) {
+          showNotification(
+            HTML(tx("p_ocr_err", nom = esc(nom), missatge = gsub("\n", "<br>", esc(conditionMessage(e))))),
+            type = "error", duration = 15
+          )
+        })
+      }
+    })
+  })
+
+  # ============================================================
+  # NAVEGACIÓ ENTRE PDFs
+  # ============================================================
+  output$selector_documents <- renderUI({
+    noms <- names(documents())
+    actiu <- doc_actiu()
+    if (length(noms) < 2 || is.null(actiu)) return(NULL)
+    pos <- match(actiu, noms)
+
+    tags$div(
+      style = "display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 7px;",
+      tags$span(style = "font-weight: 600; color: #2c3e50; white-space: nowrap;", tx("doc_label")),
+      actionButton("doc_anterior", "◀", class = "btn-sm", title = tx("doc_anterior"),
+                   disabled = if (pos == 1) "disabled"),
+      tags$div(
+        style = "flex: 1; min-width: 200px;",
+        selectInput("document_actiu", NULL, choices = noms, selected = actiu,
+                    width = "100%", selectize = FALSE)
+      ),
+      actionButton("doc_seguent", "▶", class = "btn-sm", title = tx("doc_seguent"),
+                   disabled = if (pos == length(noms)) "disabled"),
+      tags$span(style = "color: #6c757d; font-size: 12px; white-space: nowrap;",
+                tx("doc_comptador", pos = pos, total = length(noms)))
+    )
+  })
+
+  canviar_document <- function(nom) {
+    if (!is.null(nom) && nom %in% names(documents()) && !identical(nom, doc_actiu())) {
+      doc_actiu(nom)
+    }
+  }
+  observeEvent(input$document_actiu, canviar_document(input$document_actiu))
+
+  # --- Cerca en tots els PDFs (R/cerca.R) ---
+  # El text de cada PDF s'extreu la primera vegada i es guarda per ruta i data
+  # de modificació (l'OCR o "continuar des de l'anotat" canvien el fitxer)
+  cache_text <- new.env()
+  text_pdf <- function(ruta) {
+    clau <- paste(ruta, file.mtime(ruta))
+    if (is.null(cache_text[[clau]])) cache_text[[clau]] <- text_cerca_pdf(ruta)
+    cache_text[[clau]]
+  }
+  servidor_cerca(
+    input, output, session,
+    textos = reactive(lapply(documents(), function(d) list(tipus = "pdf", text = text_pdf(d$path)))),
+    doc_actiu = doc_actiu,
+    obrir_doc = canviar_document,
+    tx = tx,
+    registrar = reg
+  )
+  observeEvent(input$doc_anterior, {
+    noms <- names(documents())
+    pos <- match(doc_actiu(), noms)
+    if (!is.na(pos) && pos > 1) canviar_document(noms[pos - 1])
+  })
+  observeEvent(input$doc_seguent, {
+    noms <- names(documents())
+    pos <- match(doc_actiu(), noms)
+    if (!is.na(pos) && pos < length(noms)) canviar_document(noms[pos + 1])
+  })
+
+  # ============================================================
+  # ANOTACIONS
+  # ============================================================
+
+  # Afegir una anotació pendent al PDF actiu. Retorna TRUE si s'ha afegit
+  afegir_nota <- function(text, comentari) {
+    nom <- doc_actiu()
+    if (is.null(nom)) {
+      showNotification(tx("p_puja_primer"), type = "warning")
+      return(FALSE)
+    }
+    nova <- list(
+      text = trimws(text),
+      comentari = trimws(comentari),
+      usuari = nom_o_anonim(input$nom_usuari)
+    )
+    actualitzar_doc(nom, notes = c(notes_actuals(), list(nova)))
+    reg("anotacio")
+    TRUE
+  }
+
+  observeEvent(input$afegir, {
+    if (is.null(input$text_buscar) || trimws(input$text_buscar) == "") {
+      showNotification(tx("p_escriu_text"), type = "warning")
+      return()
+    }
+    if (is.null(input$comentari) || trimws(input$comentari) == "") {
+      showNotification(tx("p_escriu_coment"), type = "warning")
+      return()
+    }
+    if (!afegir_nota(input$text_buscar, input$comentari)) return()
+
+    showNotification(tx("p_nota_afegida"), type = "message", duration = 2)
     updateTextAreaInput(session, "text_buscar", value = "")
     updateTextAreaInput(session, "comentari", value = "")
   })
 
-  # Llista d'anotacions
+  # Llista d'anotacions pendents
   output$llista_anotacions <- renderUI({
-    notes <- anotacions()
+    notes <- notes_actuals()
 
     if (length(notes) == 0) {
       return(tags$div(
         style = "text-align: center; padding: 40px; color: #999;",
-        tags$h5("📝 Encara no hi ha anotacions"),
-        tags$p("Afegeix la primera anotació amb el formulari de l'esquerra")
+        tags$h5(tx("p_llista_buida_t")),
+        tags$p(tx("p_llista_buida_p"))
       ))
     }
 
@@ -1127,46 +1080,46 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
         tags$div(
           style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;",
           tags$strong(paste0("#", i, " - 👤 ", nota$usuari), style = "color: #28a745;"),
-          actionButton(paste0("remove_", i), "🗑️", class = "btn-sm btn-danger")
+          # Un sol input per a tots els botons (evita observadors duplicats)
+          tags$button(
+            class = "btn btn-sm btn-danger", "🗑️",
+            onclick = sprintf("Shiny.setInputValue('eliminar_nota', %d, {priority: 'event'})", i)
+          )
         ),
 
         tags$div(
           style = "background: #e8f5e9; padding: 8px; border-radius: 4px; margin-bottom: 8px;",
-          tags$strong("🔍 Buscar: "),
+          tags$strong(tx("p_buscar"), " "),
           HTML(enriquir_text(nota$text))
         ),
 
         tags$div(
           style = "color: #333;",
-          tags$strong("💬 Comentari: "),
-          HTML(enriquir_text(nota$comentari))
+          tags$strong(tx("p_comentari"), " "),
+          HTML(gsub("\n", "<br>", enriquir_text(nota$comentari)))
         )
       )
     })
   })
 
-  # Esborrar anotació
-  observe({
-    notes <- anotacions()
-    lapply(seq_along(notes), function(i) {
-      observeEvent(input[[paste0("remove_", i)]], {
-        anotacions(notes[-i])
-        showNotification("🗑️ Anotació esborrada", type = "warning", duration = 1)
-      })
-    })
+  # Esborrar anotació pendent
+  observeEvent(input$eliminar_nota, {
+    i <- input$eliminar_nota
+    notes <- notes_actuals()
+    req(doc_actiu(), i >= 1, i <= length(notes))
+    actualitzar_doc(doc_actiu(), notes = notes[-i])
+    showNotification(tx("p_nota_esborrada"), type = "warning", duration = 1)
   })
 
-  # Box d'anotacions al PDF generat
+  # Anotacions ja incloses al PDF (el generat o, si no n'hi ha, el d'entrada)
   output$box_anotacions_pdf <- renderUI({
-    notes_pdf <- anotacions_pdf()
-
-    if (length(notes_pdf) == 0) {
-      return(NULL)  # No mostrar el box si no hi ha anotacions
-    }
+    doc <- doc_actual()
+    notes_pdf <- (if (!is.null(anotat_actual())) doc$notes_pdf else doc$notes_base) %||% list()
+    if (length(notes_pdf) == 0) return(NULL)
 
     box(
       width = 12,
-      title = HTML(paste0("✅ Anotacions al PDF generat (", length(notes_pdf), ")")),
+      title = tx("p_box_pdf", n = length(notes_pdf)),
       status = "primary",
       solidHeader = TRUE,
       collapsible = TRUE,
@@ -1185,28 +1138,19 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
               tags$strong(paste0("#", i, " - 👤 ", nota$usuari), style = "color: #1976D2; font-size: 15px;"),
               tags$span(
                 style = "background: #2196F3; color: white; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600;",
-                "AL PDF"
+                tx("p_al_pdf")
               )
             ),
 
             tags$div(
               style = "background: white; padding: 12px; border-radius: 6px; margin-bottom: 12px; border: 1px solid #e3f2fd;",
-              tags$div(
-                style = "color: #555; font-weight: 600; margin-bottom: 6px; font-size: 12px;",
-                "🔍 Text identificador:"
-              ),
-              tags$div(
-                style = "color: #333; font-size: 13px; font-style: italic;",
-                HTML(enriquir_text(nota$text))
-              )
+              tags$div(style = "color: #555; font-weight: 600; margin-bottom: 6px; font-size: 12px;", tx("p_text_ident")),
+              tags$div(style = "color: #333; font-size: 13px; font-style: italic;", HTML(enriquir_text(nota$text)))
             ),
 
             tags$div(
               style = "background: white; padding: 14px; border-radius: 6px; border: 1px solid #e3f2fd;",
-              tags$div(
-                style = "color: #555; font-weight: 600; margin-bottom: 8px; font-size: 12px;",
-                "💬 Comentari IA:"
-              ),
+              tags$div(style = "color: #555; font-weight: 600; margin-bottom: 8px; font-size: 12px;", tx("p_comentari")),
               tags$div(
                 style = "color: #333; line-height: 1.6; font-size: 13px; max-height: 300px; overflow-y: auto;",
                 HTML(gsub("\n", "<br>", enriquir_text(nota$comentari)))
@@ -1218,517 +1162,334 @@ from anotar_pdf import processar_anotacions_json, diagnosticar_pdf
     )
   })
 
-  # Netejar llista d'anotacions
+  # Netejar llista d'anotacions pendents
   observeEvent(input$netejar_llista, {
-    if (length(anotacions()) > 0) {
-      anotacions(list())
-      showNotification("🧹 Llista d'anotacions netejada", type = "warning", duration = 2)
+    if (length(notes_actuals()) > 0) {
+      actualitzar_doc(doc_actiu(), notes = list())
+      showNotification(tx("p_llista_netejada"), type = "warning", duration = 2)
     } else {
-      showNotification("ℹ️ La llista ja està buida", type = "message", duration = 2)
+      showNotification(tx("p_llista_ja_buida"), type = "message", duration = 2)
     }
   })
 
-  # Generar PDF
+  # ============================================================
+  # GENERAR PDF ANOTAT (PyMuPDF) - del PDF actiu
+  # ============================================================
   observeEvent(input$generar_pdf, {
+    nom <- doc_actiu()
+    doc <- doc_actual()
+    notes <- notes_actuals()
 
-    if (length(anotacions()) == 0) {
-      showNotification("⚠️ Afegeix almenys una anotació", type = "warning")
+    if (is.null(doc) || !file.exists(doc$path)) {
+      showNotification(tx("p_pdf_no_trobat"), type = "error")
+      return()
+    }
+    if (length(notes) == 0) {
+      showNotification(tx("p_minim_una"), type = "warning")
       return()
     }
 
-    # Determinar PDF a processar
-    pdf_input <- if (!is.null(pdf_actual())) {
-      pdf_actual()
-    } else {
-      "nihms-1548654.pdf"
-    }
-
-    if (!file.exists(pdf_input)) {
-      showNotification("❌ PDF no trobat. Puja un PDF primer.", type = "error")
-      return()
-    }
-
-    withProgress(message = 'Generant PDF...', value = 0, {
-
+    withProgress(message = tx("p_generant"), value = 0, {
       tryCatch({
-        # JSON temporal
+        # JSON temporal amb les anotacions
         json_temp <- tempfile(fileext = ".json")
-        json_content <- toJSON(anotacions(), auto_unbox = TRUE, pretty = TRUE)
-        writeLines(json_content, json_temp)
-
-        cat("\n📋 ANOTACIONS A PROCESSAR:\n")
-        cat("   Nombre d'anotacions:", length(anotacions()), "\n")
-        for (i in seq_along(anotacions())) {
-          ann <- anotacions()[[i]]
-          cat(sprintf("   #%d - Text: '%s...'\n", i, substr(ann$text, 1, 50)))
-        }
-        cat("\n")
+        writeLines(toJSON(notes, auto_unbox = TRUE, pretty = TRUE), json_temp, useBytes = TRUE)
 
         incProgress(0.5)
 
-        # Output - generar sempre amb timestamp per evitar conflictes
-        timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-        output_path <- file.path(session_pdf_dir, paste0("anotat_", timestamp, ".pdf"))
+        output_path <- file.path(dir_anotats, nom)
 
-        cat("📄 PDF d'entrada:", pdf_input, "\n")
-        cat("📄 PDF de sortida:", output_path, "\n\n")
-
-        # Processar amb captura de sortida
-        cat("🐍 Cridant processar_anotacions_json...\n")
-
-        # Crear script Python temporal
+        # Script Python temporal (rutes passades com a literals JSON segurs)
         script_py <- tempfile(fileext = ".py")
-
-        # Directori on està anotar_pdf.py (copiat al session_pdf_dir)
-        script_dir <- session_pdf_dir
-
         writeLines(sprintf("
 import sys
 import os
-
-# Afegir directori del script al path
-sys.path.insert(0, '%s')
-os.chdir('%s')
-
+sys.path.insert(0, %s)
+os.chdir(%s)
 from anotar_pdf import processar_anotacions_json
-
-pdf_input = '%s'
-json_file = '%s'
-pdf_output = '%s'
-
-print('=' * 60)
-print('INICIANT PROCESSAMENT')
-print('=' * 60)
+processar_anotacions_json(%s, %s, %s)
 sys.stdout.flush()
+", js_str(session_pdf_dir), js_str(session_pdf_dir), js_str(doc$path), js_str(json_temp), js_str(output_path)),
+          script_py)
 
-result = processar_anotacions_json(pdf_input, json_file, pdf_output)
+        # Mateix Python que s'ha configurat (té PyMuPDF)
+        output_msg <- system2(python_path %||% "python3", args = shQuote(script_py),
+                              stdout = TRUE, stderr = TRUE)
+        unlink(c(script_py, json_temp))
 
-print('=' * 60)
-print('PROCESSAMENT COMPLETAT')
-print('=' * 60)
-sys.stdout.flush()
-", script_dir, script_dir, pdf_input, json_temp, output_path), script_py)
-
-        # Executar script Python
-        output_msg <- system2(
-          "python3",
-          args = c(script_py),
-          stdout = TRUE,
-          stderr = TRUE
-        )
-
-        # Netejar script temporal
-        unlink(script_py)
-
-        cat("\n🐍 SORTIDA PYTHON:\n")
-        cat(paste(output_msg, collapse = "\n"))
-        cat("\n\n")
-
+        cat("\n🐍 SORTIDA PYTHON:\n", paste(output_msg, collapse = "\n"), "\n\n")
         incProgress(1)
 
-        # Verificar que el PDF s'ha creat
-        if (!file.exists(output_path)) {
-          stop("El PDF no s'ha generat correctament")
-        }
+        if (!file.exists(output_path)) stop(tx("p_err_generat"))
 
-        pdf_anotat_path(output_path)
+        # El PDF generat conté les anotacions del PDF d'entrada més les pendents
+        actualitzar_doc(nom, anotat = output_path, versio = (doc$versio %||% 0) + 1,
+                        notes_pdf = c(doc$notes_base, notes))
+        reg("generar_pdf", length(notes))
 
-        # Verificar si s'han afegit anotacions
-        if (is.null(output_msg) || length(output_msg) == 0) {
-          showNotification("⚠️ No s'han rebut logs de Python", type = "warning", duration = 5)
+        # Interpretar la sortida de Python (missatges d'anotar_pdf.py)
+        num_afegides <- sum(grepl("anotacions afegides", output_msg))
+        num_no_trobades <- sum(grepl("No s'ha trobat el text", output_msg))
+
+        if (length(output_msg) == 0) {
+          showNotification(tx("p_sense_logs"), type = "warning", duration = 5)
         } else if (any(grepl("No s'ha afegit cap anotació", output_msg))) {
-          # Mostrar detalls del debug
           debug_lines <- grep("DEBUG:|Primeres paraules del PDF:", output_msg, value = TRUE)
-
           showNotification(
             HTML(paste0(
-              "<strong>⚠️ PDF generat però SENSE anotacions</strong><br><br>",
-              "<strong>Cap text buscat s'ha trobat al PDF.</strong><br><br>",
-              "<strong>Consells:</strong><br>",
-              "1️⃣ Verifica que el text buscat és DEL MATEIX PDF<br>",
-              "2️⃣ Redueix el text buscar a 3-4 paraules úniques<br>",
-              "3️⃣ Copia text directament del visor PDF<br>",
-              "4️⃣ Revisa majúscules/minúscules i ortografia<br><br>",
-              if (length(debug_lines) > 0) paste0("<small>", paste(debug_lines, collapse = "<br>"), "</small>") else ""
+              tx("p_cap_trobada"),
+              if (length(debug_lines) > 0) paste0("<br><br><small>", paste(esc(debug_lines), collapse = "<br>"), "</small>") else ""
             )),
-            type = "error",
-            duration = 15
+            type = "error", duration = 15
           )
-        } else if (any(grepl("No s'ha trobat el text", output_msg))) {
-          num_no_trobades <- sum(grepl("No s'ha trobat el text", output_msg))
-          num_afegides <- sum(grepl("anotacions afegides", output_msg))
-
-          showNotification(
-            HTML(paste0(
-              "<strong>⚠️ Només algunes anotacions s'han afegit</strong><br>",
-              "✅ ", num_afegides, " afegides correctament<br>",
-              "❌ ", num_no_trobades, " no trobades al PDF<br><br>",
-              "<small>Consell: Revisa el text buscat de les que han fallat</small>"
-            )),
-            type = "warning",
-            duration = 10
-          )
+        } else if (num_no_trobades > 0) {
+          showNotification(HTML(tx("p_algunes", ok = num_afegides, ko = num_no_trobades)),
+                           type = "warning", duration = 10)
         } else {
-          num_afegides <- sum(grepl("anotacions afegides", output_msg))
-
-          # Guardar les anotacions processades per mostrar-les al lateral
-          anotacions_pdf(c(anotacions_pdf(), anotacions()))
-
-          showNotification(
-            HTML(paste0(
-              "✅ PDF anotat generat correctament!<br>",
-              "<strong>", num_afegides, " anotacions afegides</strong><br>",
-              "<small>Pots descarregar-lo o afegir més anotacions</small>"
-            )),
-            type = "message",
-            duration = 5
-          )
+          showNotification(HTML(tx("p_generat_ok", n = num_afegides)), type = "message", duration = 5)
         }
 
       }, error = function(e) {
         error_msg <- e$message
-
-        # Millorar missatge d'error
-        if (grepl("protegit\\|encrypted", error_msg, ignore.case = TRUE)) {
-          error_msg <- "El PDF està protegit amb contrasenya"
+        if (grepl("protegit|encrypted", error_msg, ignore.case = TRUE)) {
+          error_msg <- tx("p_err_protegit")
         } else if (grepl("text extractible", error_msg, ignore.case = TRUE)) {
-          error_msg <- "El PDF no té text extractible (imatge escanejada)"
+          error_msg <- tx("p_err_escanejat")
         }
-
         showNotification(
-          HTML(paste0("<strong>❌ Error processant PDF</strong><br>", error_msg)),
-          type = "error",
-          duration = 10
+          HTML(paste0("<strong>", tx("p_err_processant"), "</strong><br>", esc(error_msg))),
+          type = "error", duration = 10
         )
       })
     })
   })
 
-  # Botons descarregar
-  output$botons_descarregar <- renderUI({
-    if (!is.null(pdf_anotat_path()) && file.exists(pdf_anotat_path())) {
-      tagList(
-        downloadButton("descarregar_pdf", "📄 PDF",
-                      class = "btn-success",
-                      style = "width: 100%; margin-bottom: 8px;"),
-        downloadButton("descarregar_json", "📋 JSON",
-                      class = "btn-info",
-                      style = "width: 100%; margin-bottom: 8px;"),
-        downloadButton("descarregar_zip", "📦 ZIP",
-                      class = "btn-primary",
-                      style = "width: 100%;")
+  # Continuar anotant sobre el PDF anotat
+  output$bloc_mes_anotacions <- renderUI({
+    req(anotat_actual())
+    tagList(
+      hr(),
+      tags$div(
+        style = "background: #e7f3ff; padding: 12px; border-radius: 6px; border-left: 4px solid #2196F3; margin-bottom: 10px;",
+        tags$div(style = "color: #0c5460; font-weight: 600; margin-bottom: 5px; font-size: 12px;", tx("p_mes_titol")),
+        tags$div(style = "color: #0c5460; font-size: 11px; margin-bottom: 8px;", tx("p_mes_text")),
+        actionButton("reiniciar_amb_anotat", tx("p_mes_boto"),
+                    class = "btn-info btn-sm",
+                    style = "width: 100%; font-size: 11px;")
       )
-    }
+    )
   })
 
-  # Descarregar PDF
-  output$descarregar_pdf <- downloadHandler(
-    filename = function() {
-      paste0("anotat_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".pdf")
-    },
-    content = function(file) {
-      file.copy(pdf_anotat_path(), file)
+  observeEvent(input$reiniciar_amb_anotat, {
+    nom <- doc_actiu()
+    anotat <- anotat_actual()
+    if (is.null(anotat)) {
+      showNotification(tx("p_anotat_no_disp"), type = "error")
+      return()
     }
-  )
+    # El PDF anotat passa a ser l'entrada; les anotacions noves s'hi acumulen
+    nou_path <- file.path(dir_docs, paste0("acumulat_", nom))
+    file.copy(anotat, nou_path, overwrite = TRUE)
+    actualitzar_doc(nom, path = nou_path, anotat = NULL, notes = list(),
+                    notes_base = doc_actual()$notes_pdf,
+                    versio = (doc_actual()$versio %||% 0) + 1)
+    showNotification(HTML(tx("p_base_ok")), type = "message", duration = 5)
+  })
 
-  # Descarregar JSON
-  output$descarregar_json <- downloadHandler(
-    filename = function() {
-      paste0("anotacions_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".json")
-    },
-    content = function(file) {
-      writeLines(toJSON(anotacions(), auto_unbox = TRUE, pretty = TRUE), file)
-    }
-  )
+  # ============================================================
+  # DESCÀRREGUES
+  # ============================================================
 
-  # Descarregar ZIP
-  output$descarregar_zip <- downloadHandler(
-    filename = function() {
-      paste0("complet_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".zip")
-    },
-    content = function(file) {
-      temp_dir <- tempfile()
-      dir.create(temp_dir)
-
-      # PDF
-      file.copy(pdf_anotat_path(), file.path(temp_dir, "anotat.pdf"))
-
-      # JSON
-      writeLines(toJSON(anotacions(), auto_unbox = TRUE, pretty = TRUE),
-                file.path(temp_dir, "anotacions.json"))
-
-      # README
-      readme <- paste0(
-        "ANOTACIONS PDF - ", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n\n",
-        "Total anotacions: ", length(anotacions()), "\n\n",
-        paste(sapply(seq_along(anotacions()), function(i) {
-          n <- anotacions()[[i]]
-          paste0(i, ". ", n$text, "\n   Usuari: ", n$usuari, "\n   Comentari: ", n$comentari, "\n")
-        }), collapse = "\n")
-      )
-      writeLines(readme, file.path(temp_dir, "README.txt"))
-
-      # ZIP
-      files_to_zip <- list.files(temp_dir, full.names = TRUE)
-      zip(file, files_to_zip, flags = "-j")
-      unlink(temp_dir, recursive = TRUE)
-    }
-  )
-
-  # Configurar resource path una sola vegada
-  addResourcePath("pdf_temp", session_pdf_dir)
-
-  # Configurar www només si existeix
-  if (dir.exists("www")) {
-    addResourcePath("www", normalizePath("www"))
+  # PDFs que ja tenen versió anotada
+  noms_anotats <- function() {
+    docs <- documents()
+    Filter(function(nom) !is.null(docs[[nom]]$anotat) && file.exists(docs[[nom]]$anotat), names(docs))
   }
 
-  # Visor PDF
-  output$visor_pdf <- renderUI({
-    # Determinar quin PDF mostrar: anotat o original
-    pdf_a_mostrar <- if (!is.null(pdf_anotat_path()) && file.exists(pdf_anotat_path())) {
-      # Si hi ha PDF anotat, mostrar-lo
-      nom_anotat <- paste0("anotat_", pdf_actual_nom())
-      pdf_link <- file.path(session_pdf_dir, nom_anotat)
-      file.copy(pdf_anotat_path(), pdf_link, overwrite = TRUE)
-      Sys.chmod(pdf_link, mode = "0644")  # Llegible per tots
+  output$botons_descarregar <- renderUI({
+    anotats <- noms_anotats()
+    if (length(anotats) == 0) return(NULL)
+    tagList(
+      tags$label(style = "color: white; font-weight: 500; font-size: 13px; margin-bottom: 10px; display: block;",
+                 tx("p_desc_titol")),
+      if (!is.null(anotat_actual())) tagList(
+        downloadButton("descarregar_pdf", "📄 PDF", class = "btn-success",
+                      style = "width: 100%; margin-bottom: 8px;"),
+        downloadButton("descarregar_json", "📋 JSON", class = "btn-info",
+                      style = "width: 100%; margin-bottom: 8px;")
+      ),
+      downloadButton("descarregar_zip",
+                     if (length(anotats) > 1) tx("p_desc_zip_tots") else "📦 ZIP",
+                     class = "btn-primary", style = "width: 100%;")
+    )
+  })
 
-      list(path = paste0("pdf_temp/", nom_anotat), tipus = "anotat")
-    } else if (!is.null(pdf_actual())) {
-      # Mostrar PDF original
-      pdf_link <- file.path(session_pdf_dir, pdf_actual_nom())
-      file.copy(pdf_actual(), pdf_link, overwrite = TRUE)
-      Sys.chmod(pdf_link, mode = "0644")
+  # Anotacions del PDF anotat (el generat, si n'hi ha)
+  totes_notes <- function(doc) {
+    if (!is.null(doc$anotat) && file.exists(doc$anotat)) doc$notes_pdf else c(doc$notes_base, doc$notes)
+  }
 
-      list(path = paste0("pdf_temp/", pdf_actual_nom()), tipus = "original")
-    } else if (file.exists("nihms-1548654.pdf")) {
-      list(path = "nihms-1548654.pdf", tipus = "exemple")
-    } else {
-      NULL
+  output$descarregar_pdf <- downloadHandler(
+    filename = function() {
+      paste0(tools::file_path_sans_ext(doc_actiu()), "_anotat_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".pdf")
+    },
+    content = function(file) {
+      reg("descarrega", "pdf")
+      file.copy(anotat_actual(), file)
     }
+  )
 
-    if (is.null(pdf_a_mostrar)) {
+  output$descarregar_json <- downloadHandler(
+    filename = function() {
+      paste0(tools::file_path_sans_ext(doc_actiu()), "_anotacions_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".json")
+    },
+    content = function(file) {
+      reg("descarrega", "json")
+      writeLines(toJSON(totes_notes(doc_actual()), auto_unbox = TRUE, pretty = TRUE), file, useBytes = TRUE)
+    }
+  )
+
+  # ZIP amb tots els PDFs anotats, els seus JSON i un README
+  output$descarregar_zip <- downloadHandler(
+    filename = function() {
+      paste0("comenta_pdf_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".zip")
+    },
+    content = function(file) {
+      reg("descarrega", "zip")
+      temp_dir <- tempfile()
+      dir.create(temp_dir)
+      on.exit(unlink(temp_dir, recursive = TRUE), add = TRUE)
+
+      docs <- documents()
+      readme <- paste0("COMENTA PDF - ", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+      for (nom in noms_anotats()) {
+        base <- tools::file_path_sans_ext(nom)
+        notes <- totes_notes(docs[[nom]])
+        file.copy(docs[[nom]]$anotat, file.path(temp_dir, paste0(base, "_anotat.pdf")))
+        writeLines(toJSON(notes, auto_unbox = TRUE, pretty = TRUE),
+                   file.path(temp_dir, paste0(base, "_anotacions.json")), useBytes = TRUE)
+        readme <- paste0(
+          readme, "\n=== ", nom, " (", length(notes), ") ===\n",
+          paste(vapply(seq_along(notes), function(i) {
+            n <- notes[[i]]
+            paste0(i, ". ", n$text, "\n   👤 ", n$usuari, "\n   💬 ", n$comentari, "\n")
+          }, character(1)), collapse = "\n")
+        )
+      }
+      writeLines(readme, file.path(temp_dir, "README.txt"), useBytes = TRUE)
+
+      zip(file, list.files(temp_dir, full.names = TRUE), flags = "-j -q")
+    }
+  )
+
+  # ============================================================
+  # VISOR PDF
+  # ============================================================
+  # Què mostra el visor: només canvia amb el document, el fitxer o la versió
+  # (afegir notes no ha de recarregar el PDF)
+  visor_actual <- reactiveVal(NULL)
+  observe({
+    doc <- doc_actual()
+    if (is.null(doc)) {
+      visor_actual(NULL)
+      return()
+    }
+    anotat <- !is.null(doc$anotat) && file.exists(doc$anotat)
+    visor_actual(list(
+      nom = doc_actiu(),
+      anotat = anotat,
+      ruta = if (anotat) doc$anotat else doc$path,
+      versio = doc$versio %||% 0
+    ))
+  })
+
+  output$visor_pdf <- renderUI({
+    visor <- visor_actual()
+
+    if (is.null(visor)) {
       return(tags$div(
         style = "text-align: center; padding: 40px; color: #999;",
-        tags$h5("📄 Cap PDF carregat"),
-        tags$p("Puja un PDF amb el selector de l'esquerra")
+        tags$h5(tx("p_cap_pdf")),
+        tags$p(tx("p_cap_pdf_text"))
       ))
     }
 
+    anotat <- visor$anotat
+    nom_actual <- visor$nom
+    # URL relativa a la carpeta de la sessió; ?v= evita que el navegador
+    # mostri una versió antiga quan es torna a generar el PDF
+    relativa <- substring(visor$ruta, nchar(session_pdf_dir) + 2)
+    url <- paste0(ruta_web, "/", paste(vapply(strsplit(relativa, "/")[[1]], URLencode, character(1), reserved = TRUE), collapse = "/"),
+                  "?v=", visor$versio)
+
     tagList(
-      # Indicador de quin PDF s'està mostrant
-      if (pdf_a_mostrar$tipus == "anotat") {
+      if (anotat) {
         tags$div(
           style = "background: #d4edda; border: 1px solid #c3e6cb; padding: 10px; margin-bottom: 10px; border-radius: 4px; text-align: center;",
-          tags$span(style = "color: #155724; font-weight: 600;", "✅ Mostrant PDF amb anotacions PyMuPDF")
+          tags$span(style = "color: #155724; font-weight: 600;", tx("p_mostrant_anotat"))
         )
-      } else if (pdf_a_mostrar$tipus == "original") {
+      } else {
         tags$div(
           style = "background: #cce5ff; border: 1px solid #b8daff; padding: 10px; margin-bottom: 10px; border-radius: 4px; text-align: center;",
-          tags$span(style = "color: #004085; font-weight: 600;", "📄 Mostrant PDF original (sense anotacions PyMuPDF)")
+          tags$span(style = "color: #004085; font-weight: 600;", tx("p_mostrant_orig"))
         )
       },
 
+      tags$div(style = "font-size: 12px; color: #555; margin-bottom: 6px; text-align: center;",
+               tx("p_sel_ajuda")),
+
+      # Visor PDF.js amb text seleccionable (www/pdf_selector.html);
+      # el PDF és a ../ perquè el visor és dins de www/
       tags$iframe(
-        src = paste0(pdf_a_mostrar$path, "#view=FitH&pagemode=none&toolbar=1"),
-        type = "application/pdf",
+        id = "visor_pdf_frame",
+        `data-doc` = nom_actual,
+        src = paste0("www/pdf_selector.html",
+                     "?file=", URLencode(paste0("../", url), reserved = TRUE),
+                     "&doc=", URLencode(nom_actual, reserved = TRUE),
+                     "&lang=", isolate(idioma())),
         width = "100%",
-        height = "calc(100vh - 180px)",
-        style = "border: none; display: block; min-height: 800px;"
+        height = "calc(100vh - 200px)",
+        style = "border: 1px solid #dee2e6; display: block; min-height: 700px;"
       )
     )
   })
 
-  # Cerca a PubMed
-  observeEvent(input$cerca_pubmed, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
+  # ============================================================
+  # CERCA RÀPIDA (PubMed, NCBI Gene, UniProt)
+  # ============================================================
+  cercar_web <- function(web, url_base) {
+    text <- trimws(input$text_buscar %||% "")
     if (text == "") {
-      showNotification("⚠️ Escriu text per cercar", type = "warning", duration = 3)
+      showNotification(tx("p_escriu_cerca"), type = "warning", duration = 3)
       return()
     }
+    url <- paste0(url_base, URLencode(text, reserved = TRUE))
+    runjs(sprintf("window.open(%s, '_blank');", js_str(url)))
+    showNotification(tx("p_cercant", text = substr(text, 1, 50), web = web), type = "message", duration = 3)
+  }
+  observeEvent(input$cerca_pubmed, cercar_web("PubMed", "https://pubmed.ncbi.nlm.nih.gov/?term="))
+  observeEvent(input$cerca_ncbi_gene, cercar_web("NCBI Gene", "https://www.ncbi.nlm.nih.gov/gene/?term="))
+  observeEvent(input$cerca_uniprot, cercar_web("UniProt", "https://www.uniprot.org/uniprotkb?query="))
 
-    # Construir URL de PubMed
-    query <- URLencode(text, reserved = TRUE)
-    url <- paste0("https://pubmed.ncbi.nlm.nih.gov/?term=", query)
-
-    # Obrir en nova pestanya
-    runjs(sprintf("window.open('%s', '_blank');", url))
-
-    showNotification(
-      paste0("🔍 Cercant '", substr(text, 1, 50), "' a PubMed..."),
-      type = "message",
-      duration = 3
-    )
-  })
-
-  # Cerca a NCBI Gene
-  observeEvent(input$cerca_ncbi_gene, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
-    if (text == "") {
-      showNotification("⚠️ Escriu text per cercar", type = "warning", duration = 3)
-      return()
-    }
-
-    query <- URLencode(text, reserved = TRUE)
-    url <- paste0("https://www.ncbi.nlm.nih.gov/gene/?term=", query)
-
-    runjs(sprintf("window.open('%s', '_blank');", url))
-
-    showNotification(
-      paste0("🧬 Cercant gen '", substr(text, 1, 50), "' a NCBI..."),
-      type = "message",
-      duration = 3
-    )
-  })
-
-  # Cerca a UniProt
-  observeEvent(input$cerca_uniprot, {
-    req(input$text_buscar)
-    text <- trimws(input$text_buscar)
-
-    if (text == "") {
-      showNotification("⚠️ Escriu text per cercar", type = "warning", duration = 3)
-      return()
-    }
-
-    query <- URLencode(text, reserved = TRUE)
-    url <- paste0("https://www.uniprot.org/uniprotkb?query=", query)
-
-    runjs(sprintf("window.open('%s', '_blank');", url))
-
-    showNotification(
-      paste0("🔬 Cercant proteïna '", substr(text, 1, 50), "' a UniProt..."),
-      type = "message",
-      duration = 3
-    )
-  })
-
-  # Aplicar OCR automàtic
-  observeEvent(input$aplicar_ocr, {
-    req(pdf_actual())
-
-    removeModal()
-
-    withProgress(message = '🔍 Aplicant OCR...', value = 0, {
-      tryCatch({
-        incProgress(0.1, detail = "Preparant document...")
-
-        pdf_input <- pdf_actual()
-        pdf_output <- file.path(tempdir(), paste0("ocr_", pdf_actual_nom()))
-
-        incProgress(0.2, detail = "Executant OCR (pot trigar uns minuts)...")
-
-        # Executar ocrmypdf
-        result <- system2("ocrmypdf",
-          args = c(
-            "-l", "cat+spa+eng",  # Idiomes: català, espanyol, anglès
-            "--force-ocr",         # Forçar OCR encara que sembli tenir text
-            "--skip-text",         # Saltar text existent
-            shQuote(pdf_input),
-            shQuote(pdf_output)
-          ),
-          stdout = TRUE,
-          stderr = TRUE
-        )
-
-        incProgress(0.6, detail = "Finalitzant...")
-
-        if (file.exists(pdf_output)) {
-          # Reemplaçar PDF actual amb el que té OCR
-          pdf_actual(pdf_output)
-          pdf_actual_nom(paste0("ocr_", pdf_actual_nom()))
-
-          incProgress(0.1, detail = "Verificant text...")
-
-          # Re-diagnosticar
-          diag_nou <- call_py_func("diagnosticar_pdf", pdf_output)
-
-          if (diag_nou$has_text) {
-            showNotification(
-              HTML(paste0(
-                "<strong>✅ OCR completat amb èxit!</strong><br>",
-                "Ara pots buscar i anotar text al document.<br>",
-                "Pàgines processades: ", diag_nou$pages
-              )),
-              type = "message",
-              duration = 10
-            )
-          } else {
-            showNotification(
-              HTML(paste0(
-                "<strong>⚠️ OCR completat però sense text detectat</strong><br>",
-                "El document pot tenir problemes de qualitat.<br>",
-                "Prova amb una imatge de millor resolució."
-              )),
-              type = "warning",
-              duration = 10
-            )
-          }
-        } else {
-          stop("OCR no ha generat fitxer de sortida")
-        }
-
-      }, error = function(e) {
-        showNotification(
-          HTML(paste0(
-            "<strong>❌ Error aplicant OCR</strong><br>",
-            conditionMessage(e), "<br><br>",
-            "Verifica que ocrmypdf està instal·lat:<br>",
-            "<code>sudo apt install ocrmypdf tesseract-ocr-cat</code>"
-          )),
-          type = "error",
-          duration = 15
-        )
-      })
-    })
-  })
-
-  # Reiniciar amb PDF anotat
-  observeEvent(input$reiniciar_amb_anotat, {
-    req(pdf_anotat_path())
-
-    if (!file.exists(pdf_anotat_path())) {
-      showNotification("❌ PDF anotat no disponible", type = "error")
-      return()
-    }
-
-    # Copiar PDF anotat com a nou PDF d'entrada
-    nou_nom <- paste0("acumulat_", pdf_actual_nom())
-    nou_path <- file.path(tempdir(), nou_nom)
-    file.copy(pdf_anotat_path(), nou_path, overwrite = TRUE)
-
-    # Actualitzar variables
-    pdf_actual(nou_path)
-    pdf_actual_nom(nou_nom)
-
-    # Reiniciar anotacions (per afegir més)
-    anotacions(list())
-    pdf_anotat_path(NULL)
-
-    showNotification(
-      HTML(paste0(
-        "<strong>✅ PDF anotat carregat com a base</strong><br>",
-        "Ara pots afegir més anotacions amb el formulari"
-      )),
-      type = "message",
-      duration = 5
-    )
-  })
-
-  # Status
+  # ============================================================
+  # ESTAT
+  # ============================================================
   output$status <- renderText({
-    if (!is.null(pdf_anotat_path()) && file.exists(pdf_anotat_path())) {
-      paste("✅", length(anotacions()), "anotacions processades")
-    } else if (length(anotacions()) > 0) {
-      paste("📋", length(anotacions()), "anotacions preparades")
+    n <- length(notes_actuals())
+    if (!is.null(anotat_actual())) {
+      tx("p_st_processades", n = length(doc_actual()$notes_pdf))
+    } else if (n > 0) {
+      tx("p_st_preparades", n = n)
     } else {
-      "Afegeix anotacions"
+      tx("p_st_afegeix")
     }
   })
+}
+
+# UI com a funció: la petició inicial porta les capçaleres reals (idioma del
+# navegador, IP via Apache). script_registre() només n'envia dades derivades.
+ui <- function(req) {
+  tagList(ui_pagina(idioma_peticio(req)), script_registre(req))
 }
 
 shinyApp(ui = ui, server = server)
